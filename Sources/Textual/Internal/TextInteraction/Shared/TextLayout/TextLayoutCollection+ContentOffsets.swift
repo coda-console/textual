@@ -43,6 +43,18 @@
       return start..<Swift.max(start, end)
     }
 
+    /// The position of content `offset`, where it is laid out and shows (its fragment's end included); nil elsewhere.
+    func position(forContent offset: Int) -> TextPosition? {
+      for index in layouts.indices {
+        let layout = layouts[index]
+        guard let fragment = layout.fragment else { continue }
+        let local = offset - fragment.offset
+        guard local >= 0, local <= fragment.characters.characters(inUnits: layout.attributedString.length) else { continue }
+        return position(at: index, localCharacterIndex: fragment.characters.units(local))
+      }
+      return nil
+    }
+
     /// The positions of `range`'s content that are laid out and show; nil where none of it does.
     func textRange(forContent range: Range<Int>) -> TextRange? {
       let spans = layouts.indices.compactMap { index -> (index: Int, local: Range<Int>, fragment: TextFragmentAttribute)? in

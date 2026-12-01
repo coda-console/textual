@@ -186,6 +186,22 @@
       let hidden = try #require(collection.contentOffset(closestTo: CGPoint(x: 100, y: 100)))
       #expect(hidden <= 61)
     }
+
+    @Test
+    func anOffsetHasAPositionWhereItShows() throws {
+      // The second paragraph shows "Another".
+      let collection = try FragmentTextLayoutCollection.twoParagraphs(revealed: 7)
+
+      for offset in [0, 3, 51, 54, 58, 61] {
+        #expect(collection.position(forContent: offset).flatMap(collection.contentOffset(at:)) == offset)
+      }
+      // Between the paragraphs, past what shows, before the text: none.
+      #expect(collection.position(forContent: 52) == nil)
+      #expect(collection.position(forContent: 62) == nil)
+      #expect(collection.position(forContent: -1) == nil)
+      // A word cut where the text stops showing: "Another" of "Another paragraph".
+      #expect(collection.textRange(forContent: 54..<64).flatMap(collection.contentRange(for:)) == 54..<61)
+    }
   }
 #endif
 

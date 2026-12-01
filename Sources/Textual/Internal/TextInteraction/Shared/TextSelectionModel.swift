@@ -162,6 +162,10 @@
       layoutCollection.textRange(forContent: range)
     }
 
+    func position(forContent offset: Int) -> TextPosition? {
+      layoutCollection.position(forContent: offset)
+    }
+
     func closestPosition(to point: CGPoint, within range: TextRange) -> TextPosition? {
       guard let position = closestPosition(to: point) else { return nil }
       if position <= range.start { return range.start }

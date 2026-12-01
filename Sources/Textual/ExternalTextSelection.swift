@@ -132,6 +132,30 @@ public struct ExternalTextSelectionEvent {
     #endif
   }
 
+  /// What of `range` is laid out and shows (`textual.revealCharacters`), from its first character that does to its
+  /// last; nil where none of it does.
+  public func shownRange(of range: Range<Int>) -> Range<Int>? {
+    #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
+      let ranges = shown.compactMap { $0.model.textRange(forContent: range).flatMap($0.model.contentRange(for:)) }
+      guard let lower = ranges.map(\.lowerBound).min(), let upper = ranges.map(\.upperBound).max() else { return nil }
+      return lower..<upper
+    #else
+      nil
+    #endif
+  }
+
+  /// Where the caret at content `offset` is, in window coordinates: its line's height, at its edge there. nil where
+  /// that offset is not laid out and shown.
+  public func caretRect(at offset: Int) -> CGRect? {
+    #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
+      shown.lazy.compactMap { view in
+        view.model.position(forContent: offset).map { view.convert(view.model.caretRect(for: $0), to: nil) }
+      }.first
+    #else
+      nil
+    #endif
+  }
+
   /// Where the text's laid-out lines are in its window; nil while none is.
   public var frameInWindow: CGRect? {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
