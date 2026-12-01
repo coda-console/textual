@@ -146,6 +146,10 @@
       layoutCollection.textFrame
     }
 
+    var textFrames: [CGRect] {
+      layoutCollection.layouts.map(\.frame)
+    }
+
     func contentOffset(closestTo point: CGPoint) -> Int? {
       layoutCollection.contentOffset(closestTo: point)
     }

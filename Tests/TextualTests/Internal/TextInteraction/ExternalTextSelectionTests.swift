@@ -5,11 +5,12 @@
   @testable import Textual
 
   /// A fixture layout with its fragment's place in the content, shown as far as `revealed` code units as
-  /// LiveTextLayout shows a revealed fragment.
+  /// LiveTextLayout shows a revealed fragment, moved down by `shift`.
   struct FragmentTextLayout: TextLayout {
     let base: any TextLayout
     let fragment: TextFragmentAttribute?
     var revealed: Int?
+    var shift: CGFloat = 0
 
     var attributedString: NSAttributedString {
       guard let revealed else { return base.attributedString }
@@ -17,7 +18,7 @@
         from: NSRange(location: 0, length: min(revealed, base.attributedString.length))
       )
     }
-    var origin: CGPoint { base.origin }
+    var origin: CGPoint { CGPoint(x: base.origin.x, y: base.origin.y + shift) }
     var bounds: CGRect { base.bounds }
     var lines: [any TextLine] {
       guard let revealed else { return base.lines }
@@ -52,9 +53,41 @@
         }
       )
     }
+
+    /// "two-paragraphs-bidi"'s `index`th paragraph alone, at `offset` in the content, moved down by `shift`.
+    static func paragraph(_ index: Int, at offset: Int, shift: CGFloat = 0) throws -> Self {
+      let layout = try TextSelectionModel.fixtureLayoutCollection(named: "two-paragraphs-bidi").layouts[index]
+      return Self(layouts: [
+        FragmentTextLayout(
+          base: layout,
+          fragment: TextFragmentAttribute(
+            offset: offset,
+            characters: TextFragmentCharacters(AttributedString(layout.attributedString.string))
+          ),
+          shift: shift
+        )
+      ])
+    }
   }
 
   struct ExternalTextSelectionTests {
+    @Test
+    func itTakesEffectOnlyWhereTextSelectionIsEnabled() {
+      var environment = EnvironmentValues()
+      environment.externalTextSelection = ExternalTextSelection(
+        range: 0..<10,
+        selectedText: { "selected" },
+        onEvent: { _ in }
+      )
+
+      // Exporting a conversation turns selection off: no highlight, no dimmed attachment, no interaction.
+      environment.textSelection = DisabledTextSelectability.self
+      #expect(environment.activeExternalTextSelection == nil)
+
+      environment.textSelection = EnabledTextSelectability.self
+      #expect(environment.activeExternalTextSelection?.range == 0..<10)
+    }
+
     private struct Placeholder: Textual.Attachment {
       var description: String { "" }
       var body: some View { Color.clear }
@@ -326,6 +359,67 @@
       #expect(try makeView(calls: Calls(), selectedText: "selected").validateUserInterfaceItem(copy))
       #expect(try !makeView(calls: Calls(), selectedText: nil).validateUserInterfaceItem(copy))
       #expect(try !makeView(calls: Calls(), selectedText: "").validateUserInterfaceItem(copy))
+    }
+
+    @Test
+    func aPointOverACodeBlockIsTheCodeBlocks() throws {
+      // Prose, a code block that scrolls on its own over 70...160, prose: the prose's view excludes the code block.
+      let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 320, height: 300),
+        styleMask: [],
+        backing: .buffered,
+        defer: true
+      )
+      let probe = ExternalTextSelectionProbe()
+      let selection = ExternalTextSelection(range: nil, probe: probe, selectedText: { nil }, onEvent: { _ in })
+      let codeBlock = CGRect(x: 0, y: 70, width: 320, height: 90)
+      let prose = NSTextInteractionView(
+        model: TextSelectionModel(
+          layoutCollection: FragmentTextLayoutCollection(
+            layouts: try FragmentTextLayoutCollection.paragraph(0, at: 0).layouts
+              + FragmentTextLayoutCollection.paragraph(1, at: 200, shift: 100).layouts
+          )
+        ),
+        exclusionRects: [codeBlock],
+        openURL: OpenURLAction { _ in .handled }
+      )
+      prose.frame = CGRect(x: 0, y: 0, width: 320, height: 300)
+      window.contentView = prose
+      let code = NSTextInteractionView(
+        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 100)),
+        exclusionRects: [],
+        openURL: OpenURLAction { _ in .handled }
+      )
+      code.frame = codeBlock
+      prose.addSubview(code)
+      prose.external = selection
+      code.external = selection
+
+      let point = CGPoint(x: 36, y: 95)
+      let expected = try #require(code.model.contentOffset(closestTo: CGPoint(x: 36, y: 25)))
+      #expect((100...151).contains(expected))
+      #expect(probe.offset(closestTo: prose.convert(point, to: nil)) == expected)
+      // Below the code block's text, nearer the prose's next paragraph, still inside the code block: its end.
+      #expect(probe.offset(closestTo: prose.convert(CGPoint(x: 36, y: 155), to: nil)) == 151)
+      // Over the prose below it, the prose answers.
+      #expect(probe.offset(closestTo: prose.convert(CGPoint(x: 36, y: 180), to: nil)).map { $0 >= 200 } == true)
+    }
+
+    @Test
+    func aProbeLeftBehindFindsNothing() throws {
+      let probe = ExternalTextSelectionProbe()
+      let view = try makeView(calls: Calls(), probe: probe)
+      let point = view.convert(plainTextPoint, to: nil)
+      #expect(probe.offset(closestTo: point) != nil)
+
+      view.external = nil
+      #expect(probe.offset(closestTo: point) == nil)
+      #expect(probe.frameInWindow == nil)
+
+      let other = ExternalTextSelectionProbe()
+      view.external = ExternalTextSelection(range: nil, probe: other, selectedText: { nil }, onEvent: { _ in })
+      #expect(probe.offset(closestTo: point) == nil)
+      #expect(other.offset(closestTo: point) == view.model.contentOffset(closestTo: plainTextPoint))
     }
 
     @Test

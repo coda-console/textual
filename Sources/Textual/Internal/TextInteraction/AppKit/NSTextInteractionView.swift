@@ -388,14 +388,18 @@
       )
     }
 
-    /// This view's offset closest to `locationInWindow`, and how far its laid-out lines are from it (squared).
+    /// This view's offset closest to `locationInWindow`, and how far its visible lines are from it (squared); nil
+    /// over a region that scrolls on its own (its own view answers there) or where none of its lines shows.
     func externalHit(at locationInWindow: CGPoint) -> (offset: Int, distance: CGFloat)? {
       let location = convert(locationInWindow, from: nil)
-      let frame = model.textFrame
-      guard !frame.isNull, let offset = model.contentOffset(closestTo: location) else { return nil }
-      let dx = Swift.max(frame.minX - location.x, 0, location.x - frame.maxX)
-      let dy = Swift.max(frame.minY - location.y, 0, location.y - frame.maxY)
-      return (offset, dx * dx + dy * dy)
+      guard !exclusionRects.contains(where: { $0.contains(location) }) else { return nil }
+      let distances = model.textFrames.map { $0.intersection(visibleRect) }.filter { !$0.isNull }.map { frame in
+        let dx = Swift.max(frame.minX - location.x, 0, location.x - frame.maxX)
+        let dy = Swift.max(frame.minY - location.y, 0, location.y - frame.maxY)
+        return dx * dx + dy * dy
+      }
+      guard let distance = distances.min(), let offset = model.contentOffset(closestTo: location) else { return nil }
+      return (offset, distance)
     }
 
     var textFrameInWindow: CGRect? {

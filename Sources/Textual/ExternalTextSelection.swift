@@ -106,15 +106,19 @@ public struct ExternalTextSelectionEvent {
       }
     }
 
+    /// The views laid out in a window that still hand their selection to this probe.
     private var shown: [NSTextInteractionView] {
-      views.compactMap(\.wrapped).filter { $0.window != nil && !$0.isHiddenOrHasHiddenAncestor }
+      views.compactMap(\.wrapped).filter {
+        $0.external?.probe === self && $0.window != nil && !$0.isHiddenOrHasHiddenAncestor
+      }
     }
   #endif
 
   public init() {}
 
-  /// The offset closest to `locationInWindow`, in the part of the text nearest it: its start where the location is
-  /// above that part, its end where below. nil while nothing of the text is laid out in a window.
+  /// The offset closest to `locationInWindow`, in the part of the text whose visible lines are nearest it (a code
+  /// block or table that scrolls on its own answers for the points over it): its start where the location is above
+  /// that part, its end where below. nil while nothing of the text shows in a window.
   public func offset(closestTo locationInWindow: CGPoint) -> Int? {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
       shown.compactMap { $0.externalHit(at: locationInWindow) }
@@ -144,6 +148,14 @@ extension EnvironmentValues {
     get { self[ExternalTextSelectionKey.self] }
     set { self[ExternalTextSelectionKey.self] = newValue }
   }
+
+  #if TEXTUAL_ENABLE_TEXT_SELECTION
+    /// The external selection where text selection is enabled too, the one condition its interaction, highlight and
+    /// dimmed attachments share; nil where either is off.
+    var activeExternalTextSelection: ExternalTextSelection? {
+      textSelection.allowsSelection ? externalTextSelection : nil
+    }
+  #endif
 
   /// Whether each block and table cell tells its fragments where their content starts even when nothing is revealed
   /// (`textRevealOffset`), for an external selection's offsets.

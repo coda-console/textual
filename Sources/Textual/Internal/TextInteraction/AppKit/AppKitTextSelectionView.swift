@@ -12,7 +12,7 @@
 
   struct AppKitTextSelectionView: View {
     @Environment(TextSelectionModel.self) private var textSelectionModel: TextSelectionModel?
-    @Environment(\.externalTextSelection) private var external
+    @Environment(\.activeExternalTextSelection) private var external
     @Environment(\.textReveal) private var reveal
     @State private var selectionRects: [TextSelectionRect] = []
 

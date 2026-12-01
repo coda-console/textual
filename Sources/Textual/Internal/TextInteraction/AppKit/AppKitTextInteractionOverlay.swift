@@ -27,7 +27,7 @@
         actions: context.environment.textSelectionActions,
         plainTextTapAction: context.environment.plainTextTapAction
       )
-      view.external = context.environment.externalTextSelection
+      view.external = context.environment.activeExternalTextSelection
       return view
     }
 
@@ -37,7 +37,7 @@
       nsView.openURL = context.environment.openURL
       nsView.actions = context.environment.textSelectionActions
       nsView.plainTextTapAction = context.environment.plainTextTapAction
-      nsView.external = context.environment.externalTextSelection
+      nsView.external = context.environment.activeExternalTextSelection
     }
   }
 #endif

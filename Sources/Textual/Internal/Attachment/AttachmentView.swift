@@ -15,7 +15,7 @@ import SwiftUI
 struct AttachmentView: View {
   #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit)
     @Environment(TextSelectionModel.self) private var textSelectionModel: TextSelectionModel?
-    @Environment(\.externalTextSelection) private var external
+    @Environment(\.activeExternalTextSelection) private var external
     @Environment(\.textReveal) private var reveal
   #endif
   private let attachments: Set<AnyAttachment>
