@@ -26,6 +26,7 @@ extension StructuredText {
 extension StructuredText {
   struct Block: View {
     @Environment(\.textReveal) private var reveal
+    @Environment(\.textContentOffsets) private var contentOffsets
 
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
@@ -39,7 +40,7 @@ extension StructuredText {
       // Its substring's indices are the whole content's, wherever the block is nested.
       block.environment(
         \.textRevealOffset,
-        reveal == nil ? 0 : content.base.characters.distance(from: content.base.startIndex, to: content.startIndex)
+        reveal == nil && !contentOffsets ? 0 : content.base.characters.distance(from: content.base.startIndex, to: content.startIndex)
       )
     }
 

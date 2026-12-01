@@ -52,6 +52,32 @@ final class TextFragmentCharacters: Hashable, Sendable {
     return units < length ? units : nil
   }
 
+  /// The UTF-16 code units of the fragment's `Text` that `count` of its characters make.
+  func units(_ count: Int) -> Int {
+    Self.units(count, in: content)
+  }
+
+  /// The characters of the fragment whose code units in its `Text` all come within the first `units`: an attachment
+  /// counts once its placeholder does.
+  func characters(inUnits units: Int) -> Int {
+    var left = units, count = 0
+    for run in content.runs {
+      guard left > 0 else { break }
+      let characters = content[run.range].characters
+      if run.textual.attachment != nil {
+        count += characters.count
+        left -= 1
+        continue
+      }
+      for character in characters {
+        guard character.utf16.count <= left else { return count }
+        left -= character.utf16.count
+        count += 1
+      }
+    }
+    return count
+  }
+
   private static func units(_ count: Int, in content: AttributedString) -> Int {
     var left = count, units = 0
     for run in content.runs {

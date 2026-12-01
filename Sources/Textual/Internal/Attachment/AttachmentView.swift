@@ -15,6 +15,8 @@ import SwiftUI
 struct AttachmentView: View {
   #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit)
     @Environment(TextSelectionModel.self) private var textSelectionModel: TextSelectionModel?
+    @Environment(\.externalTextSelection) private var external
+    @Environment(\.textReveal) private var reveal
   #endif
   private let attachments: Set<AnyAttachment>
   private let origin: CGPoint
@@ -76,6 +78,18 @@ struct AttachmentView: View {
     runIndex: Int
   ) -> CGFloat {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit)
+      if let external {
+        let collection = SingleTextLayoutCollection(layout: layout, reveal: reveal)
+        guard
+          attachment.selectionStyle == .object, let range = external.range,
+          let lines = collection.layouts.first?.lines, lines.indices.contains(lineIndex),
+          lines[lineIndex].runs.indices.contains(runIndex),
+          let offset = collection.contentOffset(
+            at: TextPosition(indexPath: .init(run: runIndex, line: lineIndex, layout: 0), affinity: .downstream)
+          )
+        else { return 1 }
+        return range.contains(offset) ? 0.5 : 1
+      }
       guard
         attachment.selectionStyle == .object,
         let textSelectionModel,

@@ -3,6 +3,7 @@ import SwiftUI
 extension StructuredText {
   struct TableCell: View {
     @Environment(\.tableCellStyle) private var tableCellStyle
+    @Environment(\.textContentOffsets) private var contentOffsets
 
     private let content: AttributedSubstring
     private let identifier: TableCell.Identifier
@@ -31,9 +32,18 @@ extension StructuredText {
       AnyView(resolvedStyle)
     }
 
-    private var label: some View {
-      WithInlineStyle(AttributedString(content)) {
+    @ViewBuilder private var label: some View {
+      let fragment = WithInlineStyle(AttributedString(content)) {
         TextFragment($0)
+      }
+      if contentOffsets {
+        // The cell's own start in the whole content, as Block gives a block's.
+        fragment.environment(
+          \.textRevealOffset,
+          content.base.characters.distance(from: content.base.startIndex, to: content.startIndex)
+        )
+      } else {
+        fragment
       }
     }
 

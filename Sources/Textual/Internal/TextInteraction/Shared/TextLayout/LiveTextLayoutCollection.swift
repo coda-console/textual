@@ -55,6 +55,10 @@
 
     let origin: CGPoint
 
+    var fragment: TextFragmentAttribute? {
+      base.first?.first?[TextFragmentAttribute.self]
+    }
+
     private(set) lazy var bounds: CGRect = makeBounds()
     private(set) lazy var lines: [any TextLine] = makeLines()
 

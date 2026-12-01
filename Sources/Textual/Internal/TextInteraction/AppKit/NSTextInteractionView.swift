@@ -9,6 +9,10 @@
   // `TextSelectionModel` for hit testing and range manipulation, and it respects `exclusionRects`
   // so embedded scrollable regions continue to receive input events. Link taps are forwarded to
   // `openURL`.
+  //
+  // With an external selection (`textual.externalSelection`) the view changes no selection of its own: it sends
+  // mouse presses, drags and lifts to the holder, copies, shares and performs actions with the holder's text, and
+  // leaves select all and the keyboard's selection commands to the next responder.
 
   final class NSTextInteractionView: NSView {
     var model: TextSelectionModel
@@ -16,6 +20,15 @@
     var openURL: OpenURLAction
     var actions: [TextSelectionAction]
     var plainTextTapAction: (() -> Void)?
+    var external: ExternalTextSelection? {
+      didSet {
+        guard let external else { return }
+        external.probe?.register(self)
+        if model.selectedRange != nil {
+          model.selectedRange = nil
+        }
+      }
+    }
 
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { true }
@@ -25,6 +38,8 @@
     private var selectionAnchor: TextPosition?
     private var isPlainTextClick = false
     private var pendingURL: URL?
+    private var pressCount = 1
+    private var menuLocation = CGPoint.zero
 
     init(
       model: TextSelectionModel,
@@ -103,6 +118,15 @@
       pendingURL = nil
       let location = convert(event.locationInWindow, from: nil)
 
+      if let external {
+        let url = event.clickCount == 1 ? model.url(for: location) : nil
+        pendingURL = url
+        isPlainTextClick = event.clickCount == 1 && url == nil && (external.range?.isEmpty ?? true)
+        pressCount = event.clickCount
+        external.onEvent(externalEvent(.down, event, at: location, link: url))
+        return
+      }
+
       switch event.clickCount {
       case 1:
         let resolution = TextTapResolution(
@@ -139,6 +163,11 @@
       // A press that drags isn't a tap, even if it ends back where it started.
       isPlainTextClick = false
       pendingURL = nil
+      if let external {
+        external.onEvent(externalEvent(.dragged, event, at: convert(event.locationInWindow, from: nil)))
+        autoscroll(with: event)
+        return
+      }
       guard let dragStart else {
         return
       }
@@ -155,6 +184,7 @@
 
     override func mouseUp(with event: NSEvent) {
       dragStart = nil
+      external?.onEvent(externalEvent(.up, event, at: convert(event.locationInWindow, from: nil)))
       if let url = pendingURL {
         openURL(url)
       } else if isPlainTextClick {
@@ -166,14 +196,20 @@
 
     override func rightMouseDown(with event: NSEvent) {
       let location = convert(event.locationInWindow, from: nil)
-      updateSelectionForContextMenu(at: location)
+      menuLocation = location
+      if external == nil {
+        updateSelectionForContextMenu(at: location)
+      }
 
       NSMenu.popUpContextMenu(makeContextMenu(), with: event, for: self)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
       let location = convert(event.locationInWindow, from: nil)
-      updateSelectionForContextMenu(at: location)
+      menuLocation = location
+      if external == nil {
+        updateSelectionForContextMenu(at: location)
+      }
 
       return makeContextMenu()
     }
@@ -251,7 +287,7 @@
     private func makeContextMenu() -> NSMenu {
       let contextMenu = NSMenu()
 
-      guard let selectedRange = model.selectedRange, !selectedRange.isCollapsed else {
+      guard hasSelectedText else {
         return contextMenu
       }
 
@@ -305,13 +341,85 @@
     }
 
     @objc private func performAction(_ sender: NSMenuItem) {
-      guard actions.indices.contains(sender.tag),
-        let selectedRange = model.selectedRange, !selectedRange.isCollapsed
-      else {
+      guard actions.indices.contains(sender.tag) else {
+        return
+      }
+      if let external {
+        guard let text = external.selectedText(), !text.isEmpty else { return }
+        actions[sender.tag].perform(text)
+        return
+      }
+      guard let selectedRange = model.selectedRange, !selectedRange.isCollapsed else {
         return
       }
       let text = Formatter(selection: model.attributedText(in: selectedRange)).plainText()
       actions[sender.tag].perform(text)
+    }
+
+    /// Whether copy, share and the actions have text: the external selection's, or this view's selection.
+    private var hasSelectedText: Bool {
+      if let external {
+        return !(external.selectedText() ?? "").isEmpty
+      }
+      guard let selectedRange = model.selectedRange else { return false }
+      return !selectedRange.isCollapsed
+    }
+
+    private func externalEvent(
+      _ phase: ExternalTextSelectionEvent.Phase,
+      _ event: NSEvent,
+      at location: CGPoint,
+      link: URL? = nil
+    ) -> ExternalTextSelectionEvent {
+      let position = pressCount > 1 ? model.closestPosition(to: location) : nil
+      let unit =
+        switch pressCount {
+        case 2: position.flatMap(model.wordRange(for:))
+        case 3: position.flatMap(model.blockRange(for:))
+        default: TextRange?.none
+        }
+      return ExternalTextSelectionEvent(
+        phase: phase,
+        clickCount: pressCount,
+        locationInWindow: event.locationInWindow,
+        offset: model.contentOffset(closestTo: location),
+        range: unit.flatMap(model.contentRange(for:)),
+        link: link
+      )
+    }
+
+    /// This view's offset closest to `locationInWindow`, and how far its laid-out lines are from it (squared).
+    func externalHit(at locationInWindow: CGPoint) -> (offset: Int, distance: CGFloat)? {
+      let location = convert(locationInWindow, from: nil)
+      let frame = model.textFrame
+      guard !frame.isNull, let offset = model.contentOffset(closestTo: location) else { return nil }
+      let dx = Swift.max(frame.minX - location.x, 0, location.x - frame.maxX)
+      let dy = Swift.max(frame.minY - location.y, 0, location.y - frame.maxY)
+      return (offset, dx * dx + dy * dy)
+    }
+
+    var textFrameInWindow: CGRect? {
+      let frame = model.textFrame
+      return frame.isNull ? nil : convert(frame, to: nil)
+    }
+
+    private static let selectionCommands: Set<Selector> = [
+      #selector(selectAll(_:)),
+      #selector(moveRightAndModifySelection(_:)),
+      #selector(moveLeftAndModifySelection(_:)),
+      #selector(moveUpAndModifySelection(_:)),
+      #selector(moveDownAndModifySelection(_:)),
+      #selector(moveWordRightAndModifySelection(_:)),
+      #selector(moveWordLeftAndModifySelection(_:)),
+      #selector(moveParagraphBackwardAndModifySelection(_:)),
+      #selector(moveParagraphForwardAndModifySelection(_:)),
+    ]
+
+    override func responds(to aSelector: Selector!) -> Bool {
+      if external != nil, Self.selectionCommands.contains(aSelector) {
+        return false
+      }
+      return super.responds(to: aSelector)
     }
 
     private func modifySelection(
@@ -350,6 +458,15 @@
     }
 
     @objc private func share(_ sender: Any?) {
+      if let external {
+        guard let text = external.selectedText(), !text.isEmpty else { return }
+        let rect =
+          external.range.flatMap(model.textRange(forContent:))
+          .flatMap { model.selectionRects(for: $0).last?.rect.integral }
+          ?? CGRect(origin: menuLocation, size: .zero)
+        NSSharingServicePicker(items: [text]).show(relativeTo: rect, of: self, preferredEdge: .maxY)
+        return
+      }
       guard let selectedRange = model.selectedRange else {
         return
       }
@@ -367,6 +484,12 @@
     }
 
     @objc private func copy(_ sender: Any?) {
+      if let external {
+        guard let text = external.selectedText(), !text.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        return
+      }
       guard let selectedRange = model.selectedRange else {
         return
       }
@@ -388,10 +511,7 @@
       case #selector(selectAll(_:)):
         return model.hasText
       case #selector(copy(_:)):
-        guard let selectedRange = model.selectedRange else {
-          return false
-        }
-        return !selectedRange.isCollapsed
+        return hasSelectedText
       case #selector(moveRightAndModifySelection(_:)),
         #selector(moveLeftAndModifySelection(_:)),
         #selector(moveUpAndModifySelection(_:)),

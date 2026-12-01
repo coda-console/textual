@@ -7,10 +7,13 @@
   //
   // Each text fragment provides its own resolved layout and origin. The view reads the shared
   // `TextSelectionModel` from the environment, computes selection rectangles for the current
-  // range within this layout, and paints them in a `Canvas` behind the text.
+  // range within this layout, and paints them in a `Canvas` behind the text. With an external selection
+  // (`textual.externalSelection`) it paints the holder's range instead, found in this layout alone.
 
   struct AppKitTextSelectionView: View {
     @Environment(TextSelectionModel.self) private var textSelectionModel: TextSelectionModel?
+    @Environment(\.externalTextSelection) private var external
+    @Environment(\.textReveal) private var reveal
     @State private var selectionRects: [TextSelectionRect] = []
 
     private let layout: Text.Layout
@@ -39,9 +42,18 @@
       }
       .onChange(of: textSelectionModel?.selectedRange, initial: true, updateSelectionRects)
       .onChange(of: layout, initial: true, updateSelectionRects)
+      .onChange(of: external?.range, updateSelectionRects)
+      .onChange(of: external == nil ? nil : reveal, updateSelectionRects)
     }
 
     private func updateSelectionRects() {
+      if let external {
+        let layout = SingleTextLayoutCollection(layout: self.layout, reveal: reveal)
+        selectionRects =
+          external.range.flatMap(layout.textRange(forContent:))
+          .map(layout.selectionRects(for:)) ?? []
+        return
+      }
       if let textSelectionModel,
         let selectedRange = textSelectionModel.selectedRange
       {
