@@ -402,6 +402,16 @@
       return (offset, distance)
     }
 
+    /// The region scrolling on its own (its visible frame, in window coordinates) that `locationInWindow` falls in.
+    func overflowRegion(containing locationInWindow: CGPoint) -> CGRect? {
+      let location = convert(locationInWindow, from: nil)
+      return exclusionRects.first { $0.contains(location) }.map { convert($0, to: nil) }
+    }
+
+    var visibleRectInWindow: CGRect {
+      convert(visibleRect, to: nil)
+    }
+
     var textFrameInWindow: CGRect? {
       let frame = model.textFrame
       return frame.isNull ? nil : convert(frame, to: nil)

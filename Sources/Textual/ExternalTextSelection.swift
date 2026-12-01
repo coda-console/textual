@@ -116,12 +116,16 @@ public struct ExternalTextSelectionEvent {
 
   public init() {}
 
-  /// The offset closest to `locationInWindow`, in the part of the text whose visible lines are nearest it (a code
-  /// block or table that scrolls on its own answers for the points over it): its start where the location is above
-  /// that part, its end where below. nil while nothing of the text shows in a window.
+  /// The offset closest to `locationInWindow`, in the part of the text whose visible lines are nearest it: its start
+  /// where the location is above that part, its end where below. Over a code block or table that scrolls on its own,
+  /// that region's own part answers alone, however far its lines are. nil while nothing of the text shows in a window.
   public func offset(closestTo locationInWindow: CGPoint) -> Int? {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
-      shown.compactMap { $0.externalHit(at: locationInWindow) }
+      let views = shown
+      let region = views.lazy.compactMap { $0.overflowRegion(containing: locationInWindow) }.first
+      // A region's neighbour that only touches its edge is not over it.
+      return views.filter { view in region.map { !view.visibleRectInWindow.intersection($0).isEmpty } ?? true }
+        .compactMap { $0.externalHit(at: locationInWindow) }
         .min { $0.distance < $1.distance }?.offset
     #else
       nil

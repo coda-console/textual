@@ -406,6 +406,53 @@
     }
 
     @Test
+    func aPointBesideAShortCodeBlocksLinesIsTheShortCodeBlocks() throws {
+      // A short code block over 70...150, its lines at its top; right below it, over 150...230, a code block whose
+      // lines start at its top edge. A point at the short one's lower right is nearer the other's lines.
+      let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 320, height: 300),
+        styleMask: [],
+        backing: .buffered,
+        defer: true
+      )
+      let probe = ExternalTextSelectionProbe()
+      let selection = ExternalTextSelection(range: nil, probe: probe, selectedText: { nil }, onEvent: { _ in })
+      let shortBlock = CGRect(x: 0, y: 70, width: 320, height: 80)
+      let longBlock = CGRect(x: 0, y: 150, width: 320, height: 80)
+      let prose = NSTextInteractionView(
+        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 0)),
+        exclusionRects: [shortBlock, longBlock],
+        openURL: OpenURLAction { _ in .handled }
+      )
+      prose.frame = CGRect(x: 0, y: 0, width: 320, height: 300)
+      window.contentView = prose
+      let short = NSTextInteractionView(
+        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 100)),
+        exclusionRects: [],
+        openURL: OpenURLAction { _ in .handled }
+      )
+      short.frame = shortBlock
+      let long = NSTextInteractionView(
+        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 300, shift: -16)),
+        exclusionRects: [],
+        openURL: OpenURLAction { _ in .handled }
+      )
+      long.frame = longBlock
+      for view in [prose, short, long] {
+        if view !== prose { prose.addSubview(view) }
+        view.external = selection
+      }
+
+      // Right of its first line, at that line's end; below its lines, at their end.
+      #expect(
+        probe.offset(closestTo: prose.convert(CGPoint(x: 310, y: 95), to: nil))
+          == short.model.contentOffset(closestTo: CGPoint(x: 310, y: 25))
+      )
+      #expect(probe.offset(closestTo: prose.convert(CGPoint(x: 310, y: 145), to: nil)) == 151)
+      #expect(probe.offset(closestTo: prose.convert(CGPoint(x: 310, y: 155), to: nil)).map { $0 >= 300 } == true)
+    }
+
+    @Test
     func aProbeLeftBehindFindsNothing() throws {
       let probe = ExternalTextSelectionProbe()
       let view = try makeView(calls: Calls(), probe: probe)
