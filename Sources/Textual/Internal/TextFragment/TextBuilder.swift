@@ -24,14 +24,24 @@ extension TextFragment {
     @ObservationIgnored private let content: Content
     @ObservationIgnored private let cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>
 
-    init(_ content: Content, environment: TextEnvironmentValues) {
-      let attachmentSizes = content.attachmentSizes(for: .unspecified, in: environment)
+    @ObservationIgnored private let drawsBackgrounds: Bool
+
+    /// `drawsBackgrounds`: whether the text's background colors are left to the view behind it
+    /// (`EnvironmentValues.drawsInlineBackgrounds`), tagged on their runs instead of drawn by the `Text`.
+    /// `containerSize`: the container the text is in now, if it is known, for its attachments' sizes.
+    init(
+      _ content: Content, environment: TextEnvironmentValues, drawsBackgrounds: Bool, containerSize: CGSize?
+    ) {
+      let attachmentSizes = content.attachmentSizes(
+        for: containerSize.map { .init($0) } ?? .unspecified, in: environment)
 
       self.text = Text(
         attributedString: content,
         attachmentSizes: attachmentSizes,
+        drawsBackgrounds: drawsBackgrounds,
         in: environment
       )
+      self.drawsBackgrounds = drawsBackgrounds
       self.content = content
       self.characters = TextFragmentCharacters(content)
       self.cache = NSCache()
@@ -50,6 +60,7 @@ extension TextFragment {
         let text = Text(
           attributedString: content,
           attachmentSizes: attachmentSizes,
+          drawsBackgrounds: drawsBackgrounds,
           in: environment
         )
         cache.setObject(Box(text), forKey: cacheKey)
@@ -64,10 +75,12 @@ extension Text {
   fileprivate init(
     attributedString: some AttributedStringProtocol,
     attachmentSizes: [AttachmentKey: CGSize],
+    drawsBackgrounds: Bool,
     in environment: TextEnvironmentValues
   ) {
     let textValues = attributedString.runs.map { run in
       var text: Text
+      var background: Color?
 
       var runEnvironment = environment
       runEnvironment.font = run.font ?? environment.font
@@ -87,7 +100,16 @@ extension Text {
             )
           )
       } else {
-        text = Text(AttributedString(attributedString[run.range]))
+        var plain = AttributedString(attributedString[run.range])
+        if drawsBackgrounds, let color = run.swiftUI.backgroundColor {
+          plain.swiftUI.backgroundColor = nil
+          background = color
+        }
+        text = Text(plain)
+      }
+
+      if let background {
+        text = text.customAttribute(InlineBackgroundAttribute(color: background))
       }
 
       // Add link attribute for TextLinkInteraction

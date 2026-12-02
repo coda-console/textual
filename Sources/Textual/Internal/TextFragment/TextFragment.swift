@@ -10,7 +10,8 @@ import SwiftUI
 // actual attachment views are rendered in an overlay using the resolved Text.Layout
 // geometry. Three modifiers are applied at the fragment level:
 //
-// - TextSelectionBackground renders selection highlights on macOS
+// - TextSelectionBackground renders selection highlights on macOS, and with them the background colors that
+//   TextBuilder leaves to it (InlineBackgroundAttribute)
 // - AttachmentOverlay draws attachments at their run locations with selection-aware dimming
 // - TextLinkInteraction handles tap gestures on links
 //
@@ -29,7 +30,15 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   @Environment(\.textEnvironment) private var textEnvironment
   @Environment(\.textReveal) private var reveal
   @Environment(\.textRevealOffset) private var revealOffset
-  @State private var builder = Derived<Content, TextBuilder>()
+  @Environment(\.drawsInlineBackgrounds) private var drawsBackgrounds
+  @State private var builder = Derived<BuilderKey, TextBuilder>()
+  // The container's last size, for a builder made after it was reported (`onGeometryChange` reports changes only).
+  @State private var containerSize = Box<CGSize?>(nil)
+
+  private struct BuilderKey: Equatable {
+    let content: Content
+    let drawsBackgrounds: Bool
+  }
 
   private let content: Content
 
@@ -38,7 +47,11 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   }
 
   var body: some View {
-    let textBuilder = builder(content) { TextBuilder(content, environment: textEnvironment) }
+    let textBuilder = builder(BuilderKey(content: content, drawsBackgrounds: drawsBackgrounds)) {
+      TextBuilder(
+        content, environment: textEnvironment, drawsBackgrounds: drawsBackgrounds,
+        containerSize: containerSize.wrappedValue)
+    }
     let text = textBuilder.text
       .customAttribute(TextFragmentAttribute(offset: revealOffset, characters: textBuilder.characters))
     Group {
@@ -53,6 +66,7 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
     }
       .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
         guard let size else { return }
+        containerSize.wrappedValue = size
         textBuilder.sizeChanged(size, environment: textEnvironment)
       }
       .modifier(TextSelectionBackground())

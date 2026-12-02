@@ -9,6 +9,10 @@
   // `TextSelectionModel` from the environment, computes selection rectangles for the current
   // range within this layout, and paints them in a `Canvas` behind the text. With an external selection
   // (`textual.externalSelection`) it paints the holder's range instead, found in this layout alone.
+  //
+  // It first paints the backgrounds `TextBuilder` took off the text (`InlineBackgroundAttribute`), whether or not
+  // anything is selected, without what the selection covers, so nothing hides the selection or leaves a sliver of
+  // it. They follow `textual.revealCharacters` as the glyphs do.
 
   struct AppKitTextSelectionView: View {
     @Environment(TextSelectionModel.self) private var textSelectionModel: TextSelectionModel?
@@ -25,17 +29,19 @@
     }
 
     var body: some View {
-      Group {
-        if selectionRects.isEmpty {
+      let selected = selectionRects.map { $0.rect.integral }
+      let backgrounds = layout.inlineBackgrounds(reveal: reveal, covering: selected)
+      return Group {
+        if selected.isEmpty && backgrounds.isEmpty {
           Color.clear
         } else {
           Canvas { context, _ in
             context.translateBy(x: origin.x, y: origin.y)
-            for selectionRect in selectionRects {
-              context.fill(
-                Path(selectionRect.rect.integral),
-                with: .color(.init(nsColor: .selectedTextBackgroundColor))
-              )
+            for background in backgrounds {
+              context.fill(Path(background.rect), with: .color(background.color))
+            }
+            for rect in selected {
+              context.fill(Path(rect), with: .color(.init(nsColor: .selectedTextBackgroundColor)))
             }
           }
         }
