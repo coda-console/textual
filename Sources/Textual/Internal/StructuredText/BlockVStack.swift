@@ -114,6 +114,43 @@ extension StructuredText {
       return size
     }
 
+    // A layout that implements `explicitAlignment` replaces SwiftUI's own baseline synthesis for the
+    // guides it answers, so the baselines are reproduced here: the first one comes from the first
+    // block that has one, the last one from the last block that has one. `.firstTextCenter` comes
+    // from the first block alone, so later blocks (code blocks, images, rules, nested lists) don't
+    // pull a list marker away from the item's first line. Every other guide keeps the default.
+    func explicitAlignment(
+      of guide: VerticalAlignment,
+      in bounds: CGRect,
+      proposal: ProposedViewSize,
+      subviews: Subviews, cache: inout Cache
+    ) -> CGFloat? {
+      guard guide == .firstTextCenter || guide == .firstTextBaseline || guide == .lastTextBaseline
+      else { return nil }
+
+      let viewProposal = ProposedViewSize(width: proposal.width, height: nil)
+      var y = bounds.minY
+      var lastBaseline: CGFloat?
+
+      for (index, view) in zip(subviews.indices, subviews) {
+        let dimensions = view.dimensions(in: viewProposal)
+
+        if guide == .firstTextCenter {
+          return y + dimensions[guide]
+        } else if let baseline = dimensions[explicit: guide] {
+          if guide == .firstTextBaseline { return y + baseline }
+          lastBaseline = y + baseline
+        }
+
+        y += dimensions.height
+        if index < subviews.count - 1 {
+          y += cache.spacings[index]
+        }
+      }
+
+      return lastBaseline
+    }
+
     func placeSubviews(
       in bounds: CGRect,
       proposal: ProposedViewSize,
