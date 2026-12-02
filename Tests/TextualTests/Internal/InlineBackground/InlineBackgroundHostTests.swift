@@ -89,6 +89,12 @@
       return (rep, code?.typographicBounds.rect ?? .zero)
     }
 
+    /// The pixel at a point of the view, whatever the bitmap's scale.
+    private func color(of rep: NSBitmapImageRep, atX x: CGFloat, y: CGFloat) -> NSColor? {
+      rep.colorAt(
+        x: Int(x * CGFloat(rep.pixelsWide) / rep.size.width), y: Int(y * CGFloat(rep.pixelsHigh) / rep.size.height))
+    }
+
     private func isRed(_ color: NSColor?) -> Bool {
       guard let color = color?.usingColorSpace(.sRGB) else { return false }
       return color.redComponent > 0.9 && color.greenComponent < 0.2 && color.blueComponent < 0.2
@@ -109,24 +115,23 @@
       unmarked.backgroundColor = nil
       let (reference, _) = try render(unmarked, external: selection)
       // Just inside the code's top and bottom edges, where no glyph is.
-      let points = [
-        (x: Int(code.minX) + 1, y: Int(code.minY) + 1), (x: Int(code.minX) + 1, y: Int(code.maxY) - 1),
-      ]
+      let points = [(x: code.minX + 1, y: code.minY + 1), (x: code.minX + 1, y: code.maxY - 1)]
 
       for point in points {
-        #expect(isSame(selected.colorAt(x: point.x, y: point.y), reference.colorAt(x: point.x, y: point.y)))
-        #expect(!isSame(selected.colorAt(x: point.x, y: point.y), plain.colorAt(x: point.x, y: point.y)))
+        let shown = color(of: selected, atX: point.x, y: point.y)
+        #expect(isSame(shown, color(of: reference, atX: point.x, y: point.y)))
+        #expect(!isSame(shown, color(of: plain, atX: point.x, y: point.y)))
       }
-      #expect(isRed(plain.colorAt(x: points[0].x, y: points[0].y)))
+      #expect(isRed(color(of: plain, atX: points[0].x, y: points[0].y)))
     }
 
     @Test func theBackgroundIsNotPaintedBeforeItIsRevealed() throws {
       let (shown, code) = try render(Self.content(), reveal: 100)
       let (hidden, _) = try render(Self.content(), reveal: 4)
-      let point = (x: Int(code.minX) + 1, y: Int(code.minY) + 1)
+      let point = (x: code.minX + 1, y: code.minY + 1)
 
-      #expect(isRed(shown.colorAt(x: point.x, y: point.y)))
-      #expect(!isRed(hidden.colorAt(x: point.x, y: point.y)))
+      #expect(isRed(color(of: shown, atX: point.x, y: point.y)))
+      #expect(!isRed(color(of: hidden, atX: point.x, y: point.y)))
     }
 
     private func hasNativeBackground(_ layout: Text.Layout) -> Bool {
