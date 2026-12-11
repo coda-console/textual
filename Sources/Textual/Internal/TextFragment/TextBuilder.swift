@@ -78,18 +78,33 @@ extension Text {
     drawsBackgrounds: Bool,
     in environment: TextEnvironmentValues
   ) {
-    let textValues = attributedString.runs.map { run in
-      var text: Text
-      var background: Color?
+    // Runs that need nothing of their own are sliced off together, so a highlighted code block makes one `Text`
+    // instead of one per color: every `+` nests the `Text`, and SwiftUI walks that nesting recursively.
+    var texts: [Text] = []
+    var plainRange: Range<AttributedString.Index>?
 
+    for run in attributedString.runs {
       var runEnvironment = environment
       runEnvironment.font = run.font ?? environment.font
 
       let key = run.textual.attachment.map {
         AttachmentKey(attachment: $0, font: runEnvironment.font)
       }
+      let size = key.flatMap { attachmentSizes[$0] }
+      let background = drawsBackgrounds && size == nil ? run.swiftUI.backgroundColor : nil
 
-      if let key, let size = attachmentSizes[key] {
+      guard size != nil || background != nil || run.link != nil else {
+        plainRange = (plainRange?.lowerBound ?? run.range.lowerBound)..<run.range.upperBound
+        continue
+      }
+      if let range = plainRange {
+        texts.append(Text(AttributedString(attributedString[range])))
+        plainRange = nil
+      }
+
+      var text: Text
+
+      if let key, let size {
         // Create placeholder
         text = Text(placeholderSize: size)
           .baselineOffset(key.attachment.baselineOffset(in: runEnvironment))
@@ -101,9 +116,8 @@ extension Text {
           )
       } else {
         var plain = AttributedString(attributedString[run.range])
-        if drawsBackgrounds, let color = run.swiftUI.backgroundColor {
+        if background != nil {
           plain.swiftUI.backgroundColor = nil
-          background = color
         }
         text = Text(plain)
       }
@@ -117,12 +131,19 @@ extension Text {
         text = text.customAttribute(LinkAttribute(link))
       }
 
-      return text
+      texts.append(text)
+    }
+    if let range = plainRange {
+      texts.append(Text(AttributedString(attributedString[range])))
     }
 
-    self = textValues.reduce(Text(verbatim: "")) { partialResult, text in
-      partialResult + text
+    // Join in pairs, level by level, so the nesting is log2 of the count rather than the count.
+    while texts.count > 1 {
+      texts = stride(from: 0, to: texts.count, by: 2).map { index in
+        index + 1 < texts.count ? texts[index] + texts[index + 1] : texts[index]
+      }
     }
+    self = texts.first ?? Text(verbatim: "")
   }
 
   private init(placeholderSize size: CGSize) {
