@@ -50,7 +50,8 @@
     var attributedString: NSAttributedString {
       guard let revealed else { return joinedAttributedString.joined }
       let joined = joinedAttributedString.joined
-      return joined.attributedSubstring(from: NSRange(location: 0, length: min(revealed, joined.length)))
+      return joined.attributedSubstring(
+        from: NSRange(location: 0, length: min(revealed, joined.length)))
     }
 
     let origin: CGPoint
@@ -223,7 +224,8 @@
       self.slices = shown.map { slice in
         EmptyRunSlice(
           typographicBounds: slice.typographicBounds,
-          characterRange: slice.characterRange.lowerBound..<min(slice.characterRange.upperBound, revealed)
+          characterRange: slice.characterRange
+            .lowerBound..<min(slice.characterRange.upperBound, revealed)
         )
       }
       self.typographicBounds =

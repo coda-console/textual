@@ -11,7 +11,9 @@
     private struct Logo: Textual.Attachment {
       var description: String { "logo" }
       var body: some View { Color.clear }
-      func sizeThatFits(_: ProposedViewSize, in _: TextEnvironmentValues) -> CGSize { CGSize(width: 12, height: 12) }
+      func sizeThatFits(_: ProposedViewSize, in _: TextEnvironmentValues) -> CGSize {
+        CGSize(width: 12, height: 12)
+      }
     }
 
     /// "Run `swift build` now " and a logo.
@@ -33,7 +35,8 @@
           .frame(width: 320, height: 60, alignment: .topLeading)
       )
       let window = NSWindow(
-        contentRect: CGRect(x: 0, y: 0, width: 320, height: 60), styleMask: [.borderless], backing: .buffered,
+        contentRect: CGRect(x: 0, y: 0, width: 320, height: 60), styleMask: [.borderless],
+        backing: .buffered,
         defer: false
       )
       window.isReleasedWhenClosed = false
@@ -43,7 +46,8 @@
     }
 
     private func interactionView(in view: NSView) -> NSTextInteractionView? {
-      view as? NSTextInteractionView ?? view.subviews.lazy.compactMap { interactionView(in: $0) }.first
+      view as? NSTextInteractionView
+        ?? view.subviews.lazy.compactMap { interactionView(in: $0) }.first
     }
 
     @Test func theFirstFrameBuildsTheSelection() throws {

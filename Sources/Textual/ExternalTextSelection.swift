@@ -124,9 +124,11 @@ public struct ExternalTextSelectionEvent {
       let views = shown
       let region = views.lazy.compactMap { $0.overflowRegion(containing: locationInWindow) }.first
       // A region's neighbour that only touches its edge is not over it.
-      return views.filter { view in region.map { !view.visibleRectInWindow.intersection($0).isEmpty } ?? true }
-        .compactMap { $0.externalHit(at: locationInWindow) }
-        .min { $0.distance < $1.distance }?.offset
+      return views.filter { view in
+        region.map { !view.visibleRectInWindow.intersection($0).isEmpty } ?? true
+      }
+      .compactMap { $0.externalHit(at: locationInWindow) }
+      .min { $0.distance < $1.distance }?.offset
     #else
       nil
     #endif
@@ -136,8 +138,11 @@ public struct ExternalTextSelectionEvent {
   /// last; nil where none of it does.
   public func shownRange(of range: Range<Int>) -> Range<Int>? {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
-      let ranges = shown.compactMap { $0.model.textRange(forContent: range).flatMap($0.model.contentRange(for:)) }
-      guard let lower = ranges.map(\.lowerBound).min(), let upper = ranges.map(\.upperBound).max() else { return nil }
+      let ranges = shown.compactMap {
+        $0.model.textRange(forContent: range).flatMap($0.model.contentRange(for:))
+      }
+      guard let lower = ranges.map(\.lowerBound).min(), let upper = ranges.map(\.upperBound).max()
+      else { return nil }
       return lower..<upper
     #else
       nil
@@ -149,7 +154,9 @@ public struct ExternalTextSelectionEvent {
   public func caretRect(at offset: Int) -> CGRect? {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
       shown.lazy.compactMap { view in
-        view.model.position(forContent: offset).map { view.convert(view.model.caretRect(for: $0), to: nil) }
+        view.model.position(forContent: offset).map {
+          view.convert(view.model.caretRect(for: $0), to: nil)
+        }
       }.first
     #else
       nil

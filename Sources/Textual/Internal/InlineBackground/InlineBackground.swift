@@ -53,7 +53,9 @@ enum InlineBackground {
 
   /// The rectangles to fill for `runs`, as far as `revealEnd` (`Text.Layout.textualRevealEnd`; nil where all show):
   /// a slice shows when one of its characters comes before it, as `TextRevealRenderer` draws it.
-  static func visibleRects<Index>(runs: [InlineBackgroundRun<Index>], revealEnd: Index?) -> [InlineBackgroundRect] {
+  static func visibleRects<Index>(runs: [InlineBackgroundRun<Index>], revealEnd: Index?)
+    -> [InlineBackgroundRect]
+  {
     guard let revealEnd else {
       return runs.map { InlineBackgroundRect(rect: $0.rect, color: $0.color) }
     }
@@ -84,16 +86,23 @@ enum InlineBackground {
   }
 
   /// `rects` without what `covering` covers.
-  static func subtracting(_ rects: [InlineBackgroundRect], covering: [CGRect]) -> [InlineBackgroundRect] {
+  static func subtracting(_ rects: [InlineBackgroundRect], covering: [CGRect])
+    -> [InlineBackgroundRect]
+  {
     covering.reduce(rects) { rects, cover in
       rects.flatMap { item -> [InlineBackgroundRect] in
-        let rect = item.rect, overlap = rect.intersection(cover)
+        let rect = item.rect
+        let overlap = rect.intersection(cover)
         guard overlap.width > 0, overlap.height > 0 else { return [item] }
         return [
           CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: overlap.minY - rect.minY),
-          CGRect(x: rect.minX, y: overlap.minY, width: overlap.minX - rect.minX, height: overlap.height),
-          CGRect(x: overlap.maxX, y: overlap.minY, width: rect.maxX - overlap.maxX, height: overlap.height),
-          CGRect(x: rect.minX, y: overlap.maxY, width: rect.width, height: rect.maxY - overlap.maxY),
+          CGRect(
+            x: rect.minX, y: overlap.minY, width: overlap.minX - rect.minX, height: overlap.height),
+          CGRect(
+            x: overlap.maxX, y: overlap.minY, width: rect.maxX - overlap.maxX,
+            height: overlap.height),
+          CGRect(
+            x: rect.minX, y: overlap.maxY, width: rect.width, height: rect.maxY - overlap.maxY),
         ]
         .filter { $0.width > 0 && $0.height > 0 }
         .map { InlineBackgroundRect(rect: $0, color: item.color) }
@@ -113,9 +122,11 @@ extension Text.Layout {
           InlineBackgroundRun(
             color: attribute.color,
             rect: run.typographicBounds.rect,
-            slices: end == nil ? [] : run.map {
-              .init(rect: $0.typographicBounds.rect, characterIndices: Array($0.characterIndices))
-            }
+            slices: end == nil
+              ? []
+              : run.map {
+                .init(rect: $0.typographicBounds.rect, characterIndices: Array($0.characterIndices))
+              }
           )
         }
       }

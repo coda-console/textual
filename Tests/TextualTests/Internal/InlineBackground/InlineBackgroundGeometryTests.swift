@@ -18,13 +18,17 @@ struct InlineBackgroundGeometryTests {
       )
     }
     return InlineBackgroundRun(
-      color: color ?? gray, rect: CGRect(x: x, y: y, width: CGFloat(count) * 10, height: height), slices: slices)
+      color: color ?? gray, rect: CGRect(x: x, y: y, width: CGFloat(count) * 10, height: height),
+      slices: slices)
   }
 
-  private func rect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ color: Color? = nil)
+  private func rect(
+    _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ color: Color? = nil
+  )
     -> InlineBackgroundRect
   {
-    InlineBackgroundRect(rect: CGRect(x: x, y: y, width: width, height: height), color: color ?? gray)
+    InlineBackgroundRect(
+      rect: CGRect(x: x, y: y, width: width, height: height), color: color ?? gray)
   }
 
   // MARK: Reveal
@@ -40,13 +44,19 @@ struct InlineBackgroundGeometryTests {
 
     #expect(InlineBackground.visibleRects(runs: runs, revealEnd: nil) == [rect(20, 4, 30, 12)])
     // The slices of a run that shows to its end join into the run.
-    #expect(InlineBackground.merged(InlineBackground.visibleRects(runs: runs, revealEnd: 8)) == [rect(20, 4, 30, 12)])
+    #expect(
+      InlineBackground.merged(InlineBackground.visibleRects(runs: runs, revealEnd: 8)) == [
+        rect(20, 4, 30, 12)
+      ])
   }
 
   @Test func aRevealInsideARunDrawsOnlyWhatShows() {
     let runs = [run(x: 20, count: 3, first: 5)]
 
-    #expect(InlineBackground.visibleRects(runs: runs, revealEnd: 7) == [rect(20, 4, 10, 12), rect(30, 4, 10, 12)])
+    #expect(
+      InlineBackground.visibleRects(runs: runs, revealEnd: 7) == [
+        rect(20, 4, 10, 12), rect(30, 4, 10, 12),
+      ])
   }
 
   @Test func aLigatureShowsWithItsFirstCharacter() {
@@ -68,25 +78,32 @@ struct InlineBackgroundGeometryTests {
     let runs = [run(x: 80, y: 4, count: 2, first: 5), run(x: 0, y: 24, count: 3, first: 7)]
 
     #expect(
-      InlineBackground.visibleRects(runs: runs, revealEnd: nil) == [rect(80, 4, 20, 12), rect(0, 24, 30, 12)]
+      InlineBackground.visibleRects(runs: runs, revealEnd: nil) == [
+        rect(80, 4, 20, 12), rect(0, 24, 30, 12),
+      ]
     )
-    #expect(InlineBackground.merged(InlineBackground.visibleRects(runs: runs, revealEnd: nil)).count == 2)
+    #expect(
+      InlineBackground.merged(InlineBackground.visibleRects(runs: runs, revealEnd: nil)).count == 2)
   }
 
   // MARK: Merging
 
   @Test func neighboursOfOneColorAndHeightBecomeOne() {
-    let merged = InlineBackground.merged([rect(0, 4, 10, 12), rect(10, 4, 10, 12), rect(20, 4, 5, 12)])
+    let merged = InlineBackground.merged([
+      rect(0, 4, 10, 12), rect(10, 4, 10, 12), rect(20, 4, 5, 12),
+    ])
 
     #expect(merged == [rect(0, 4, 25, 12)])
   }
 
   @Test func overlappingRectsBecomeOne() {
-    #expect(InlineBackground.merged([rect(0, 4, 12, 12), rect(10, 4, 10, 12)]) == [rect(0, 4, 20, 12)])
+    #expect(
+      InlineBackground.merged([rect(0, 4, 12, 12), rect(10, 4, 10, 12)]) == [rect(0, 4, 20, 12)])
   }
 
   @Test func rectsAreMergedWhateverTheirOrder() {
-    #expect(InlineBackground.merged([rect(10, 4, 10, 12), rect(0, 4, 10, 12)]) == [rect(0, 4, 20, 12)])
+    #expect(
+      InlineBackground.merged([rect(10, 4, 10, 12), rect(0, 4, 10, 12)]) == [rect(0, 4, 20, 12)])
   }
 
   @Test func differentColorsAreNotMerged() {
@@ -112,22 +129,30 @@ struct InlineBackgroundGeometryTests {
   }
 
   @Test func aTinyFloatingPointSeamIsMerged() {
-    #expect(InlineBackground.merged([rect(0, 4, 10, 12), rect(10.0001, 4.0001, 10, 11.9999)]).count == 1)
+    #expect(
+      InlineBackground.merged([rect(0, 4, 10, 12), rect(10.0001, 4.0001, 10, 11.9999)]).count == 1)
   }
 
   // MARK: Selection
 
   @Test func nothingSelectedLeavesTheRects() {
-    #expect(InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: []) == [rect(10, 4, 30, 12)])
+    #expect(
+      InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: []) == [rect(10, 4, 30, 12)])
   }
 
   @Test func aSelectionAwayFromTheRectLeavesIt() {
     let covering = [CGRect(x: 100, y: 0, width: 20, height: 20)]
 
-    #expect(InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [rect(10, 4, 30, 12)])
+    #expect(
+      InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [
+        rect(10, 4, 30, 12)
+      ])
     // Touching only at an edge covers nothing.
     let touching = [CGRect(x: 40, y: 0, width: 20, height: 20)]
-    #expect(InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: touching) == [rect(10, 4, 30, 12)])
+    #expect(
+      InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: touching) == [
+        rect(10, 4, 30, 12)
+      ])
   }
 
   @Test func aSelectionOverTheWholeRectLeavesNothing() {
@@ -139,13 +164,19 @@ struct InlineBackgroundGeometryTests {
   @Test func aSelectionOverTheLeftHalfLeavesTheRight() {
     let covering = [CGRect(x: 0, y: 0, width: 25, height: 20)]
 
-    #expect(InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [rect(25, 4, 15, 12)])
+    #expect(
+      InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [
+        rect(25, 4, 15, 12)
+      ])
   }
 
   @Test func aSelectionOverTheRightHalfLeavesTheLeft() {
     let covering = [CGRect(x: 25, y: 0, width: 50, height: 20)]
 
-    #expect(InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [rect(10, 4, 15, 12)])
+    #expect(
+      InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [
+        rect(10, 4, 15, 12)
+      ])
   }
 
   @Test func aSelectionInTheMiddleLeavesBothSides() {
@@ -161,13 +192,21 @@ struct InlineBackgroundGeometryTests {
   @Test func aSelectionThatCoversOnlyPartOfTheHeightLeavesTheRest() {
     let covering = [CGRect(x: 0, y: 0, width: 100, height: 10)]
 
-    #expect(InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [rect(10, 10, 30, 6)])
+    #expect(
+      InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [
+        rect(10, 10, 30, 6)
+      ])
   }
 
   @Test func severalSelectionRectsAreAllLeftOut() {
-    let covering = [CGRect(x: 0, y: 0, width: 15, height: 20), CGRect(x: 35, y: 0, width: 15, height: 20)]
+    let covering = [
+      CGRect(x: 0, y: 0, width: 15, height: 20), CGRect(x: 35, y: 0, width: 15, height: 20),
+    ]
 
-    #expect(InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [rect(15, 4, 20, 12)])
+    #expect(
+      InlineBackground.subtracting([rect(10, 4, 30, 12)], covering: covering) == [
+        rect(15, 4, 20, 12)
+      ])
   }
 
   @Test func mergingComesBeforeSubtracting() {

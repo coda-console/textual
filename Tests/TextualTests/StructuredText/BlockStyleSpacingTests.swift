@@ -11,17 +11,20 @@
     }
 
     private func fixture(_ name: String) throws -> String {
-      let url = try #require(Bundle.module.url(
-        forResource: name, withExtension: "md", subdirectory: "Fixtures/BlockSpacing"
-      ))
+      let url = try #require(
+        Bundle.module.url(
+          forResource: name, withExtension: "md", subdirectory: "Fixtures/BlockSpacing"
+        ))
       return try String(contentsOf: url, encoding: .utf8)
     }
 
     private func measure(_ content: some View) -> (first: CGSize, settled: CGSize) {
-      let host = NSHostingController(rootView: content
-        .font(.system(size: 18))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true))
+      let host = NSHostingController(
+        rootView:
+          content
+          .font(.system(size: 18))
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .fixedSize(horizontal: false, vertical: true))
       host.sizingOptions = []
       let proposal = CGSize(width: 644, height: CGFloat.greatestFiniteMagnitude)
       let first = host.sizeThatFits(in: proposal)
@@ -64,17 +67,20 @@
       let gaps = zip(bounds, bounds.dropFirst()).map { $1.minY - $0.maxY }
       // Measured after settling the preference-based implementation at a5740cb,
       // with an 18 pt font and a 644 pt proposal. Each pair is before/after its block.
-      let expected: [CGFloat] = gitHub ? [
-        24, 16, 24, 16, 24, 16, 24, 16, 24, 16, 24, 16,  // H1–H6
-        16, 16, 16, 16,  // unordered and ordered lists
-        16, 16, 16, 16,  // quote and code
-        16, 16, 24, 24,  // table and thematic break
-      ] : [
-        28.8, 14.4, 28.8, 14.4, 28.8, 14.4, 28.8, 14.4, 28.8, 14.4, 28.8, 14.4,
-        14.4, 14.4, 14.4, 14.4,
-        15.84, 14.4, 15.84, 14.4,
-        28.8, 28.8, 28.8, 28.8,
-      ]
+      let expected: [CGFloat] =
+        gitHub
+        ? [
+          24, 16, 24, 16, 24, 16, 24, 16, 24, 16, 24, 16,  // H1–H6
+          16, 16, 16, 16,  // unordered and ordered lists
+          16, 16, 16, 16,  // quote and code
+          16, 16, 24, 24,  // table and thematic break
+        ]
+        : [
+          28.8, 14.4, 28.8, 14.4, 28.8, 14.4, 28.8, 14.4, 28.8, 14.4, 28.8, 14.4,
+          14.4, 14.4, 14.4, 14.4,
+          15.84, 14.4, 15.84, 14.4,
+          28.8, 28.8, 28.8, 28.8,
+        ]
       #expect(gaps.count == expected.count)
       for (index, pair) in zip(gaps, expected).enumerated() {
         #expect(abs(pair.0 - pair.1) < 0.001, "Gap after block \(index), GitHub: \(gitHub)")

@@ -19,7 +19,9 @@ struct WithInlineStyle<Content: View>: View {
   @Environment(\.inlineStyle) private var style
   @Environment(\.textEnvironment) private var environment
 
-  @State private var output = Derived<Tuple<AttributedString, InlineStyle, TextEnvironmentValues>, AttributedString>()
+  @State private var output = Derived<
+    Tuple<AttributedString, InlineStyle, TextEnvironmentValues>, AttributedString
+  >()
 
   private let input: AttributedString
   private let content: (AttributedString) -> Content
@@ -33,7 +35,10 @@ struct WithInlineStyle<Content: View>: View {
   }
 
   var body: some View {
-    content(output(Tuple(input, style, environment)) { resolve(attributedString: input, style: style, in: environment) })
+    content(
+      output(Tuple(input, style, environment)) {
+        resolve(attributedString: input, style: style, in: environment)
+      })
   }
 
   private func resolve(

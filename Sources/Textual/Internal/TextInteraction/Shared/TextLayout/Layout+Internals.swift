@@ -18,7 +18,8 @@
 
       var linesByAttributedString: [ObjectIdentifier: [Text.Layout.Line]] = [:]
       for (line, fragment) in zip(self, lineFragments) {
-        linesByAttributedString[ObjectIdentifier(fragment.attributedString), default: []].append(line)
+        linesByAttributedString[ObjectIdentifier(fragment.attributedString), default: []].append(
+          line)
       }
 
       // Attachment attributes are replaced by placeholders in the rendering pipeline (see TextFragment)

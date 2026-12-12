@@ -111,11 +111,13 @@
     }
 
     func editMenu(for textRange: UITextRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-      guard !actions.isEmpty, let selectedRange = model.selectedRange, !selectedRange.isCollapsed else {
+      guard !actions.isEmpty, let selectedRange = model.selectedRange, !selectedRange.isCollapsed
+      else {
         return nil
       }
       let custom = actions.map { action in
-        UIAction(title: action.title, image: action.systemImage.flatMap { UIImage(systemName: $0) }) {
+        UIAction(title: action.title, image: action.systemImage.flatMap { UIImage(systemName: $0) })
+        {
           [weak self] _ in
           self?.perform(action)
         }

@@ -73,8 +73,11 @@ struct TextLinkInteraction: ViewModifier {
         for run in line {
           if let end {
             if run.contains(where: { slice in
-              slice.typographicBounds.rect.contains(point) && slice.characterIndices.contains { $0 < end }
-            }) { return run }
+              slice.typographicBounds.rect.contains(point)
+                && slice.characterIndices.contains { $0 < end }
+            }) {
+              return run
+            }
           } else if run.typographicBounds.rect.contains(point) {
             return run
           }

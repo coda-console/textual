@@ -27,7 +27,8 @@ struct AttachmentDrawingBoundsTests {
     let line = CGRect(x: 0, y: 0, width: 100, height: 17)
 
     // then
-    #expect(AnyAttachment(Placed()).drawingBounds(placeholder: placeholder, line: line) == placeholder)
+    #expect(
+      AnyAttachment(Placed()).drawingBounds(placeholder: placeholder, line: line) == placeholder)
     #expect(
       AnyAttachment(LineTall()).drawingBounds(placeholder: placeholder, line: line)
         == CGRect(x: 10, y: 0, width: 2, height: 17)

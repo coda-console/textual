@@ -38,7 +38,9 @@ extension StructuredText {
       }
       fragment.environment(
         \.textRevealOffset,
-        contentOffsets ? content.base.characters.distance(from: content.base.startIndex, to: content.startIndex) : 0
+        contentOffsets
+          ? content.base.characters.distance(from: content.base.startIndex, to: content.startIndex)
+          : 0
       )
     }
 

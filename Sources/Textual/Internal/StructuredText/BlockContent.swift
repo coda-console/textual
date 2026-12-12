@@ -39,7 +39,9 @@ extension StructuredText {
       // Its substring's indices are the whole content's, wherever the block is nested.
       block.environment(
         \.textRevealOffset,
-        contentOffsets ? content.base.characters.distance(from: content.base.startIndex, to: content.startIndex) : 0
+        contentOffsets
+          ? content.base.characters.distance(from: content.base.startIndex, to: content.startIndex)
+          : 0
       )
     }
 

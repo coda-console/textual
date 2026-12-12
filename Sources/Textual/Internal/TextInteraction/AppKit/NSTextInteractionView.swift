@@ -67,12 +67,13 @@
       self.clipsToBounds = true
       // Participate in AppKit's cursor arbitration. A SwiftUI hover callback
       // runs independently and its cursor can be overwritten later in the event.
-      addTrackingArea(NSTrackingArea(
-        rect: .zero,
-        options: [.activeInKeyWindow, .inVisibleRect, .cursorUpdate, .mouseMoved],
-        owner: self,
-        userInfo: nil
-      ))
+      addTrackingArea(
+        NSTrackingArea(
+          rect: .zero,
+          options: [.activeInKeyWindow, .inVisibleRect, .cursorUpdate, .mouseMoved],
+          owner: self,
+          userInfo: nil
+        ))
     }
 
     required init?(coder: NSCoder) {
@@ -169,7 +170,8 @@
       isPlainTextClick = false
       pendingURL = nil
       if let external {
-        external.onEvent(externalEvent(.dragged, event, at: convert(event.locationInWindow, from: nil)))
+        external.onEvent(
+          externalEvent(.dragged, event, at: convert(event.locationInWindow, from: nil)))
         autoscroll(with: event)
         return
       }
@@ -398,12 +400,14 @@
     func externalHit(at locationInWindow: CGPoint) -> (offset: Int, distance: CGFloat)? {
       let location = convert(locationInWindow, from: nil)
       guard !exclusionRects.contains(where: { $0.contains(location) }) else { return nil }
-      let distances = model.textFrames.map { $0.intersection(visibleRect) }.filter { !$0.isNull }.map { frame in
-        let dx = Swift.max(frame.minX - location.x, 0, location.x - frame.maxX)
-        let dy = Swift.max(frame.minY - location.y, 0, location.y - frame.maxY)
-        return dx * dx + dy * dy
-      }
-      guard let distance = distances.min(), let offset = model.contentOffset(closestTo: location) else { return nil }
+      let distances = model.textFrames.map { $0.intersection(visibleRect) }.filter { !$0.isNull }
+        .map { frame in
+          let dx = Swift.max(frame.minX - location.x, 0, location.x - frame.maxX)
+          let dy = Swift.max(frame.minY - location.y, 0, location.y - frame.maxY)
+          return dx * dx + dy * dy
+        }
+      guard let distance = distances.min(), let offset = model.contentOffset(closestTo: location)
+      else { return nil }
       return (offset, distance)
     }
 

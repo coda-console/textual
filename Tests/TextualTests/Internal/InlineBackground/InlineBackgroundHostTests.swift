@@ -15,7 +15,8 @@
 
     /// "Run `swift build` now" with its code run in `code`, linked when `linked`.
     private static func content(linked: Bool = false) -> AttributedString {
-      var content = AttributedString("Run ") + AttributedString("swift build") + AttributedString(" now")
+      var content =
+        AttributedString("Run ") + AttributedString("swift build") + AttributedString(" now")
       let range = content.range(of: "swift build")!
       content[range].backgroundColor = code
       if linked { content[range].link = URL(string: "https://example.com") }
@@ -41,7 +42,8 @@
           .onPreferenceChange(Text.LayoutKey.self) { probe.value = $0 }
       )
       let window = NSWindow(
-        contentRect: CGRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.borderless], backing: .buffered,
+        contentRect: CGRect(x: 0, y: 0, width: 320, height: 200), styleMask: [.borderless],
+        backing: .buffered,
         defer: false
       )
       window.isReleasedWhenClosed = false
@@ -70,7 +72,8 @@
           .onPreferenceChange(Text.LayoutKey.self) { probe.value = $0 }
       )
       let window = NSWindow(
-        contentRect: CGRect(x: 0, y: 0, width: 320, height: 60), styleMask: [.borderless], backing: .buffered,
+        contentRect: CGRect(x: 0, y: 0, width: 320, height: 60), styleMask: [.borderless],
+        backing: .buffered,
         defer: false
       )
       window.isReleasedWhenClosed = false
@@ -92,7 +95,8 @@
     /// The pixel at a point of the view, whatever the bitmap's scale.
     private func color(of rep: NSBitmapImageRep, atX x: CGFloat, y: CGFloat) -> NSColor? {
       rep.colorAt(
-        x: Int(x * CGFloat(rep.pixelsWide) / rep.size.width), y: Int(y * CGFloat(rep.pixelsHigh) / rep.size.height))
+        x: Int(x * CGFloat(rep.pixelsWide) / rep.size.width),
+        y: Int(y * CGFloat(rep.pixelsHigh) / rep.size.height))
     }
 
     private func isRed(_ color: NSColor?) -> Bool {
@@ -101,8 +105,11 @@
     }
 
     private func isSame(_ a: NSColor?, _ b: NSColor?) -> Bool {
-      guard let a = a?.usingColorSpace(.sRGB), let b = b?.usingColorSpace(.sRGB) else { return false }
-      return abs(a.redComponent - b.redComponent) < 0.02 && abs(a.greenComponent - b.greenComponent) < 0.02
+      guard let a = a?.usingColorSpace(.sRGB), let b = b?.usingColorSpace(.sRGB) else {
+        return false
+      }
+      return abs(a.redComponent - b.redComponent) < 0.02
+        && abs(a.greenComponent - b.greenComponent) < 0.02
         && abs(a.blueComponent - b.blueComponent) < 0.02
     }
 
@@ -137,7 +144,8 @@
     private func hasNativeBackground(_ layout: Text.Layout) -> Bool {
       layout.materializeContents().layoutAttributedStrings.contains { string in
         var found = false
-        string.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: string.length)) { value, _, _ in
+        string.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: string.length))
+        { value, _, _ in
           if value != nil { found = true }
         }
         return found
@@ -166,7 +174,8 @@
     }
 
     @Test func theBackgroundSharesItsRunWithLinkAndFragment() throws {
-      let layout = try layout(of: Self.content(linked: true), selection: EnabledTextSelectability.self)
+      let layout = try layout(
+        of: Self.content(linked: true), selection: EnabledTextSelectability.self)
 
       let run = try #require(taggedRuns(layout).first)
       #expect(run[LinkAttribute.self]?.url == URL(string: "https://example.com"))
@@ -185,14 +194,16 @@
 
     @Test func theBackgroundShowsWithAnExternalSelectionToo() throws {
       let external = ExternalTextSelection(range: nil, selectedText: { nil }, onEvent: { _ in })
-      let layout = try layout(of: Self.content(), selection: EnabledTextSelectability.self, external: external)
+      let layout = try layout(
+        of: Self.content(), selection: EnabledTextSelectability.self, external: external)
 
       #expect(layout.inlineBackgrounds(reveal: nil, covering: []).count == 1)
       #expect(!hasNativeBackground(layout))
     }
 
     @Test func theBackgroundFollowsTheReveal() throws {
-      let layout = try layout(of: Self.content(), selection: EnabledTextSelectability.self, reveal: 3)
+      let layout = try layout(
+        of: Self.content(), selection: EnabledTextSelectability.self, reveal: 3)
       // "Run " is 4 characters; the code starts at the fifth.
       #expect(layout.inlineBackgrounds(reveal: 3, covering: []).isEmpty)
       #expect(layout.inlineBackgrounds(reveal: 4, covering: []).isEmpty)
@@ -229,7 +240,11 @@
 
       let rest = layout.inlineBackgrounds(reveal: nil, covering: [covering])
 
-      #expect(rest.map(\.rect) == [CGRect(x: all.midX, y: all.minY, width: all.width - (all.midX - all.minX), height: all.height)])
+      #expect(
+        rest.map(\.rect) == [
+          CGRect(
+            x: all.midX, y: all.minY, width: all.width - (all.midX - all.minX), height: all.height)
+        ])
     }
   }
 #endif

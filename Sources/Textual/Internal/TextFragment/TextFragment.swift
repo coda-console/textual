@@ -55,20 +55,21 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
     let length = textBuilder.characters.count
     FragmentBody(
       content: content,
-      text: textBuilder.text.customAttribute(TextFragmentAttribute(offset: offset, characters: textBuilder.characters)),
+      text: textBuilder.text.customAttribute(
+        TextFragmentAttribute(offset: offset, characters: textBuilder.characters)),
       offset: offset, attachments: content.attachments()
     )
-      // Only the fragment at the moving boundary needs a new renderer and
-      // accessibility label. Keep earlier fragments on the normal text path.
-      .transformEnvironment(\.textReveal) { reveal in
-        guard let count = reveal else { return }
-        reveal = count >= offset + length ? nil : max(offset, count)
-      }
-      .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
-        guard let size else { return }
-        containerSize.wrappedValue = size
-        textBuilder.sizeChanged(size, environment: textEnvironment)
-      }
+    // Only the fragment at the moving boundary needs a new renderer and
+    // accessibility label. Keep earlier fragments on the normal text path.
+    .transformEnvironment(\.textReveal) { reveal in
+      guard let count = reveal else { return }
+      reveal = count >= offset + length ? nil : max(offset, count)
+    }
+    .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
+      guard let size else { return }
+      containerSize.wrappedValue = size
+      textBuilder.sizeChanged(size, environment: textEnvironment)
+    }
   }
 
   private struct FragmentBody: View {

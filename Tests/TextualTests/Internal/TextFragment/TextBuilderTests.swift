@@ -45,7 +45,8 @@
       var value: Text.LayoutKey.Value = []
 
       var attachmentWidth: CGFloat? {
-        value.first?.layout.flatMap { $0 }.first { $0.attachment != nil }?.typographicBounds.rect.width
+        value.first?.layout.flatMap { $0 }.first { $0.attachment != nil }?.typographicBounds.rect
+          .width
       }
     }
 
@@ -54,9 +55,11 @@
       content[try #require(content.range(of: "wide"))].textual.attachment = AnyAttachment(Wide())
       let layouts = LayoutsBox()
       let host = NSHostingView(
-        rootView: Fragment(content: content, selection: EnabledTextSelectability.self, layouts: layouts))
+        rootView: Fragment(
+          content: content, selection: EnabledTextSelectability.self, layouts: layouts))
       let window = NSWindow(
-        contentRect: CGRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless], backing: .buffered,
+        contentRect: CGRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.borderless],
+        backing: .buffered,
         defer: false
       )
       window.isReleasedWhenClosed = false
@@ -72,7 +75,8 @@
       settle()
       #expect(layouts.attachmentWidth == 100)
 
-      host.rootView = Fragment(content: content, selection: DisabledTextSelectability.self, layouts: layouts)
+      host.rootView = Fragment(
+        content: content, selection: DisabledTextSelectability.self, layouts: layouts)
       settle()
       #expect(layouts.attachmentWidth == 100)
     }
@@ -116,7 +120,8 @@
       let string = try #require(layout.materializeContents().layoutAttributedStrings.first)
       func texts(where isTagged: (Text.Layout.Run) -> Bool) -> [String] {
         layout.flatMap { $0 }.filter(isTagged).map { run in
-          run.characterRanges.map { (string.string as NSString).substring(with: NSRange($0)) }.joined()
+          run.characterRanges.map { (string.string as NSString).substring(with: NSRange($0)) }
+            .joined()
         }
       }
 
@@ -124,10 +129,14 @@
       #expect(string.string == "bold red link mid code tail \u{FFFC} end")
       #expect(texts { $0[LinkAttribute.self] != nil } == ["link"])
       #expect(texts { $0.attachment != nil } == ["\u{FFFC}"])
-      #expect(!layout.flatMap { $0 }.contains { $0.attachment != nil && $0[InlineBackgroundAttribute.self] != nil })
+      #expect(
+        !layout.flatMap { $0 }.contains {
+          $0.attachment != nil && $0[InlineBackgroundAttribute.self] != nil
+        })
       #expect(texts { $0[InlineBackgroundAttribute.self] != nil } == (selects ? ["code"] : []))
       #expect(
-        layout.flatMap { $0 }.compactMap { $0[InlineBackgroundAttribute.self]?.color } == (selects ? [Self.code] : []))
+        layout.flatMap { $0 }.compactMap { $0[InlineBackgroundAttribute.self]?.color }
+          == (selects ? [Self.code] : []))
     }
 
     private static let code = Color(red: 1, green: 0, blue: 0)
@@ -171,7 +180,8 @@
           .onPreferenceChange(Text.LayoutKey.self) { layouts.value = $0 }
       )
       let window = NSWindow(
-        contentRect: CGRect(x: 0, y: 0, width: width, height: 100), styleMask: [.borderless], backing: .buffered,
+        contentRect: CGRect(x: 0, y: 0, width: width, height: 100), styleMask: [.borderless],
+        backing: .buffered,
         defer: false
       )
       window.isReleasedWhenClosed = false
@@ -194,7 +204,8 @@
     }
 
     /// `count` runs that cannot be merged, links and backgrounds by turns, each after a plain run.
-    private static func attributedStringWithManyLinksAndBackgrounds(count: Int) -> AttributedString {
+    private static func attributedStringWithManyLinksAndBackgrounds(count: Int) -> AttributedString
+    {
       (0..<count).reduce(into: AttributedString()) { result, index in
         var fragment = AttributedString("x")
         if index.isMultiple(of: 2) {

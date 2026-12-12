@@ -56,7 +56,8 @@
 
     /// "two-paragraphs-bidi"'s `index`th paragraph alone, at `offset` in the content, moved down by `shift`.
     static func paragraph(_ index: Int, at offset: Int, shift: CGFloat = 0) throws -> Self {
-      let layout = try TextSelectionModel.fixtureLayoutCollection(named: "two-paragraphs-bidi").layouts[index]
+      let layout = try TextSelectionModel.fixtureLayoutCollection(named: "two-paragraphs-bidi")
+        .layouts[index]
       return Self(layouts: [
         FragmentTextLayout(
           base: layout,
@@ -124,7 +125,8 @@
 
       #expect(collection.contentOffset(at: collection.startPosition) == 0)
       #expect(
-        collection.contentOffset(at: TextPosition(indexPath: .init(layout: 1), affinity: .downstream)) == 54
+        collection.contentOffset(
+          at: TextPosition(indexPath: .init(layout: 1), affinity: .downstream)) == 54
       )
     }
 
@@ -137,10 +139,13 @@
       let firstPosition = try #require(collection.closestPosition(to: first))
       let secondPosition = try #require(collection.closestPosition(to: second))
 
-      #expect(collection.contentOffset(closestTo: first) == collection.localCharacterIndex(at: firstPosition))
+      #expect(
+        collection.contentOffset(closestTo: first)
+          == collection.localCharacterIndex(at: firstPosition))
       #expect(secondPosition.indexPath.layout == 1)
       #expect(
-        collection.contentOffset(closestTo: second) == 54 + collection.localCharacterIndex(at: secondPosition)
+        collection.contentOffset(closestTo: second) == 54
+          + collection.localCharacterIndex(at: secondPosition)
       )
     }
 
@@ -170,8 +175,10 @@
       #expect(collection.textRange(forContent: 52..<54) == nil)
       #expect(collection.textRange(forContent: 105..<200) == nil)
       #expect(collection.textRange(forContent: 3..<3) == nil)
-      #expect(collection.textRange(forContent: 52..<57).flatMap(collection.contentRange(for:)) == 54..<57)
-      #expect(collection.textRange(forContent: -5..<3).flatMap(collection.contentRange(for:)) == 0..<3)
+      #expect(
+        collection.textRange(forContent: 52..<57).flatMap(collection.contentRange(for:)) == 54..<57)
+      #expect(
+        collection.textRange(forContent: -5..<3).flatMap(collection.contentRange(for:)) == 0..<3)
     }
 
     @Test
@@ -179,7 +186,8 @@
       // The second paragraph shows "Another".
       let collection = try FragmentTextLayoutCollection.twoParagraphs(revealed: 7)
 
-      #expect(collection.textRange(forContent: 0..<200).flatMap(collection.contentRange(for:)) == 0..<61)
+      #expect(
+        collection.textRange(forContent: 0..<200).flatMap(collection.contentRange(for:)) == 0..<61)
       #expect(collection.textRange(forContent: 62..<70) == nil)
       #expect(collection.contentOffset(closestTo: CGPoint(x: 0, y: 500)) == 61)
       // Its second line does not show: a point on it finds what does.
@@ -193,14 +201,16 @@
       let collection = try FragmentTextLayoutCollection.twoParagraphs(revealed: 7)
 
       for offset in [0, 3, 51, 54, 58, 61] {
-        #expect(collection.position(forContent: offset).flatMap(collection.contentOffset(at:)) == offset)
+        #expect(
+          collection.position(forContent: offset).flatMap(collection.contentOffset(at:)) == offset)
       }
       // Between the paragraphs, past what shows, before the text: none.
       #expect(collection.position(forContent: 52) == nil)
       #expect(collection.position(forContent: 62) == nil)
       #expect(collection.position(forContent: -1) == nil)
       // A word cut where the text stops showing: "Another" of "Another paragraph".
-      #expect(collection.textRange(forContent: 54..<64).flatMap(collection.contentRange(for:)) == 54..<61)
+      #expect(
+        collection.textRange(forContent: 54..<64).flatMap(collection.contentRange(for:)) == 54..<61)
     }
   }
 #endif
@@ -235,7 +245,8 @@
       probe: ExternalTextSelectionProbe? = nil
     ) throws -> NSTextInteractionView {
       let view = NSTextInteractionView(
-        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.twoParagraphs()),
+        model: TextSelectionModel(
+          layoutCollection: try FragmentTextLayoutCollection.twoParagraphs()),
         exclusionRects: [],
         openURL: OpenURLAction { url in
           calls.openedURLs.append(url)
@@ -341,12 +352,15 @@
       try send(.leftMouseDown, at: plainTextPoint, to: view, clickCount: 2)
       try send(.leftMouseDown, at: plainTextPoint, to: view, clickCount: 3)
 
-      let word = try #require(view.model.wordRange(for: position).flatMap(view.model.contentRange(for:)))
+      let word = try #require(
+        view.model.wordRange(for: position).flatMap(view.model.contentRange(for:)))
       #expect(!word.isEmpty)
       #expect(calls.events[0].clickCount == 2)
       #expect(calls.events[0].range == word)
       #expect(calls.events[1].clickCount == 3)
-      #expect(calls.events[1].range == view.model.blockRange(for: position).flatMap(view.model.contentRange(for:)))
+      #expect(
+        calls.events[1].range
+          == view.model.blockRange(for: position).flatMap(view.model.contentRange(for:)))
       #expect(calls.events[1].range?.lowerBound == 0)
       #expect(view.model.selectedRange == nil)
     }
@@ -354,11 +368,13 @@
     @Test
     func itClearsItsOwnSelectionAndLeavesSelectionCommandsToTheHolder() throws {
       let view = NSTextInteractionView(
-        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.twoParagraphs()),
+        model: TextSelectionModel(
+          layoutCollection: try FragmentTextLayoutCollection.twoParagraphs()),
         exclusionRects: [],
         openURL: OpenURLAction { _ in .handled }
       )
-      view.model.selectedRange = TextRange(start: view.model.startPosition, end: view.model.endPosition)
+      view.model.selectedRange = TextRange(
+        start: view.model.startPosition, end: view.model.endPosition)
       #expect(view.responds(to: #selector(NSResponder.selectAll(_:))))
 
       view.external = ExternalTextSelection(range: nil, selectedText: { nil }, onEvent: { _ in })
@@ -376,7 +392,8 @@
     func copyIsEnabledByTheHoldersText() throws {
       let copy = NSMenuItem(title: "Copy", action: NSSelectorFromString("copy:"), keyEquivalent: "")
 
-      #expect(try makeView(calls: Calls(), selectedText: "selected").validateUserInterfaceItem(copy))
+      #expect(
+        try makeView(calls: Calls(), selectedText: "selected").validateUserInterfaceItem(copy))
       #expect(try !makeView(calls: Calls(), selectedText: nil).validateUserInterfaceItem(copy))
       #expect(try !makeView(calls: Calls(), selectedText: "").validateUserInterfaceItem(copy))
     }
@@ -391,7 +408,8 @@
         defer: true
       )
       let probe = ExternalTextSelectionProbe()
-      let selection = ExternalTextSelection(range: nil, probe: probe, selectedText: { nil }, onEvent: { _ in })
+      let selection = ExternalTextSelection(
+        range: nil, probe: probe, selectedText: { nil }, onEvent: { _ in })
       let codeBlock = CGRect(x: 0, y: 70, width: 320, height: 90)
       let prose = NSTextInteractionView(
         model: TextSelectionModel(
@@ -406,7 +424,8 @@
       prose.frame = CGRect(x: 0, y: 0, width: 320, height: 300)
       window.contentView = prose
       let code = NSTextInteractionView(
-        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 100)),
+        model: TextSelectionModel(
+          layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 100)),
         exclusionRects: [],
         openURL: OpenURLAction { _ in .handled }
       )
@@ -422,7 +441,9 @@
       // Below the code block's text, nearer the prose's next paragraph, still inside the code block: its end.
       #expect(probe.offset(closestTo: prose.convert(CGPoint(x: 36, y: 155), to: nil)) == 151)
       // Over the prose below it, the prose answers.
-      #expect(probe.offset(closestTo: prose.convert(CGPoint(x: 36, y: 180), to: nil)).map { $0 >= 200 } == true)
+      #expect(
+        probe.offset(closestTo: prose.convert(CGPoint(x: 36, y: 180), to: nil)).map { $0 >= 200 }
+          == true)
     }
 
     @Test
@@ -436,24 +457,28 @@
         defer: true
       )
       let probe = ExternalTextSelectionProbe()
-      let selection = ExternalTextSelection(range: nil, probe: probe, selectedText: { nil }, onEvent: { _ in })
+      let selection = ExternalTextSelection(
+        range: nil, probe: probe, selectedText: { nil }, onEvent: { _ in })
       let shortBlock = CGRect(x: 0, y: 70, width: 320, height: 80)
       let longBlock = CGRect(x: 0, y: 150, width: 320, height: 80)
       let prose = NSTextInteractionView(
-        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 0)),
+        model: TextSelectionModel(
+          layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 0)),
         exclusionRects: [shortBlock, longBlock],
         openURL: OpenURLAction { _ in .handled }
       )
       prose.frame = CGRect(x: 0, y: 0, width: 320, height: 300)
       window.contentView = prose
       let short = NSTextInteractionView(
-        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 100)),
+        model: TextSelectionModel(
+          layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 100)),
         exclusionRects: [],
         openURL: OpenURLAction { _ in .handled }
       )
       short.frame = shortBlock
       let long = NSTextInteractionView(
-        model: TextSelectionModel(layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 300, shift: -16)),
+        model: TextSelectionModel(
+          layoutCollection: try FragmentTextLayoutCollection.paragraph(0, at: 300, shift: -16)),
         exclusionRects: [],
         openURL: OpenURLAction { _ in .handled }
       )
@@ -469,7 +494,9 @@
           == short.model.contentOffset(closestTo: CGPoint(x: 310, y: 25))
       )
       #expect(probe.offset(closestTo: prose.convert(CGPoint(x: 310, y: 145), to: nil)) == 151)
-      #expect(probe.offset(closestTo: prose.convert(CGPoint(x: 310, y: 155), to: nil)).map { $0 >= 300 } == true)
+      #expect(
+        probe.offset(closestTo: prose.convert(CGPoint(x: 310, y: 155), to: nil)).map { $0 >= 300 }
+          == true)
     }
 
     @Test
@@ -484,7 +511,8 @@
       #expect(probe.frameInWindow == nil)
 
       let other = ExternalTextSelectionProbe()
-      view.external = ExternalTextSelection(range: nil, probe: other, selectedText: { nil }, onEvent: { _ in })
+      view.external = ExternalTextSelection(
+        range: nil, probe: other, selectedText: { nil }, onEvent: { _ in })
       #expect(probe.offset(closestTo: point) == nil)
       #expect(other.offset(closestTo: point) == view.model.contentOffset(closestTo: plainTextPoint))
     }

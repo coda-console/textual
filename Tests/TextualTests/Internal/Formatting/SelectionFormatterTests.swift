@@ -23,7 +23,8 @@ struct SelectionFormatterTests {
     #expect(formatter.plainText() == "早上好 朋友")
     #expect(
       formatter.html()
-        == "<p><strong>&#26089;&#19978;&#22909;</strong> <a href=\"https://example.com\">&#26379;&#21451;</a></p>")
+        == "<p><strong>&#26089;&#19978;&#22909;</strong> <a href=\"https://example.com\">&#26379;&#21451;</a></p>"
+    )
   }
 
   @Test func literalNumberIsNotStripped() throws {

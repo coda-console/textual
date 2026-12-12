@@ -16,32 +16,34 @@
       @Test(arguments: [DynamicTypeSize.large, .accessibility3])
       func firstMeasurementIncludesBlockSpacing(dynamicTypeSize: DynamicTypeSize) {
         let host = NSHostingController(
-          rootView: StructuredText(markdown: """
-            # Heading
+          rootView: StructuredText(
+            markdown: """
+              # Heading
 
-            - Outer item
-              - Inner item
-              - Another inner item
-            - Another outer item
+              - Outer item
+                - Inner item
+                - Another inner item
+              - Another outer item
 
-            > Quoted paragraph
-            >
-            > - Quoted item
-            >   - Nested quoted item
-            >
-            > ```swift
-            > let value = 42
-            > ```
+              > Quoted paragraph
+              >
+              > - Quoted item
+              >   - Nested quoted item
+              >
+              > ```swift
+              > let value = 42
+              > ```
 
-            First paragraph after the quote.
+              First paragraph after the quote.
 
-            Second paragraph after the quote.
+              Second paragraph after the quote.
 
-            Third paragraph after the quote.
-            """)
-            .font(.system(size: dynamicTypeSize.isAccessibilitySize ? 36 : 18))
-            .environment(\.dynamicTypeSize, dynamicTypeSize)
-            .fixedSize(horizontal: false, vertical: true)
+              Third paragraph after the quote.
+              """
+          )
+          .font(.system(size: dynamicTypeSize.isAccessibilitySize ? 36 : 18))
+          .environment(\.dynamicTypeSize, dynamicTypeSize)
+          .fixedSize(horizontal: false, vertical: true)
         )
         host.sizingOptions = []
         let proposal = CGSize(width: 644, height: CGFloat.greatestFiniteMagnitude)

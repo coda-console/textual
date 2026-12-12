@@ -30,7 +30,8 @@ extension TextFragment {
     /// (`EnvironmentValues.drawsInlineBackgrounds`), tagged on their runs instead of drawn by the `Text`.
     /// `containerSize`: the container the text is in now, if it is known, for its attachments' sizes.
     init(
-      _ content: Content, environment: TextEnvironmentValues, drawsBackgrounds: Bool, containerSize: CGSize?
+      _ content: Content, environment: TextEnvironmentValues, drawsBackgrounds: Bool,
+      containerSize: CGSize?
     ) {
       let attachmentSizes = content.attachmentSizes(
         for: containerSize.map { .init($0) } ?? .unspecified, in: environment)

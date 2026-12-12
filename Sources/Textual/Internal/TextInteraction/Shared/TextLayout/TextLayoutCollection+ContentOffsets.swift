@@ -23,7 +23,8 @@
         return layouts.first?.fragment?.offset
       }
       if point.y > frame.maxY, let last = layouts.last, let fragment = last.fragment {
-        return fragment.offset + fragment.characters.characters(inUnits: last.attributedString.length)
+        return fragment.offset
+          + fragment.characters.characters(inUnits: last.attributedString.length)
       }
       return closestPosition(to: point).flatMap(contentOffset(at:))
     }
@@ -33,11 +34,13 @@
         layouts.indices.contains(position.indexPath.layout),
         let fragment = layouts[position.indexPath.layout].fragment
       else { return nil }
-      return fragment.offset + fragment.characters.characters(inUnits: localCharacterIndex(at: position))
+      return fragment.offset
+        + fragment.characters.characters(inUnits: localCharacterIndex(at: position))
     }
 
     func contentRange(for range: TextRange) -> Range<Int>? {
-      guard let start = contentOffset(at: range.start), let end = contentOffset(at: range.end) else {
+      guard let start = contentOffset(at: range.start), let end = contentOffset(at: range.end)
+      else {
         return nil
       }
       return start..<Swift.max(start, end)
@@ -49,7 +52,9 @@
         let layout = layouts[index]
         guard let fragment = layout.fragment else { continue }
         let local = offset - fragment.offset
-        guard local >= 0, local <= fragment.characters.characters(inUnits: layout.attributedString.length) else { continue }
+        guard local >= 0,
+          local <= fragment.characters.characters(inUnits: layout.attributedString.length)
+        else { continue }
         return position(at: index, localCharacterIndex: fragment.characters.units(local))
       }
       return nil
@@ -57,7 +62,8 @@
 
     /// The positions of `range`'s content that are laid out and show; nil where none of it does.
     func textRange(forContent range: Range<Int>) -> TextRange? {
-      let spans = layouts.indices.compactMap { index -> (index: Int, local: Range<Int>, fragment: TextFragmentAttribute)? in
+      let spans = layouts.indices.compactMap {
+        index -> (index: Int, local: Range<Int>, fragment: TextFragmentAttribute)? in
         let layout = layouts[index]
         guard let fragment = layout.fragment else { return nil }
         let shown = fragment.characters.characters(inUnits: layout.attributedString.length)
@@ -90,7 +96,9 @@
     let layouts: [any TextLayout]
 
     init(layout: Text.Layout, reveal: Int?) {
-      layouts = [LiveTextLayout(base: layout, origin: .zero, revealed: layout.revealedLength(reveal))]
+      layouts = [
+        LiveTextLayout(base: layout, origin: .zero, revealed: layout.revealedLength(reveal))
+      ]
     }
 
     func isEqual(to other: any TextLayoutCollection) -> Bool { false }

@@ -32,7 +32,8 @@
       let frames: Frames
       func makeBody(configuration: Configuration) -> some View {
         Recorded(
-          frames: frames, content: StructuredText.DecimalListMarker().makeBody(configuration: configuration))
+          frames: frames,
+          content: StructuredText.DecimalListMarker().makeBody(configuration: configuration))
       }
     }
 
@@ -65,7 +66,8 @@
       let frames: Frames
       func makeBody(configuration: Configuration) -> some View {
         Recorded(
-          frames: frames, content: StructuredText.GitHubCodeBlockStyle().makeBody(configuration: configuration))
+          frames: frames,
+          content: StructuredText.GitHubCodeBlockStyle().makeBody(configuration: configuration))
       }
     }
 
@@ -73,7 +75,8 @@
       let frames: Frames
       func makeBody(configuration: Configuration) -> some View {
         Recorded(
-          frames: frames, content: StructuredText.GitHubParagraphStyle().makeBody(configuration: configuration))
+          frames: frames,
+          content: StructuredText.GitHubParagraphStyle().makeBody(configuration: configuration))
       }
     }
 
@@ -154,14 +157,17 @@
           .textual.structuredTextStyle(.gitHub)
           .font(.system(size: 16))
         await settle(view, width: width) {
-          paragraphs.values.values.filter { $0.height >= FixedImage.height }.count >= expectingImages
+          paragraphs.values.values.filter { $0.height >= FixedImage.height }.count
+            >= expectingImages
         }
       }
       switch style {
       case .gitHub: await render(RecordedGitHubCodeBlockStyle(frames: code))
       case .toolbar: await render(ToolbarCodeBlockStyle(frames: code))
       }
-      func sorted(_ frames: Frames) -> [CGRect] { frames.values.values.sorted { $0.minY < $1.minY } }
+      func sorted(_ frames: Frames) -> [CGRect] {
+        frames.values.values.sorted { $0.minY < $1.minY }
+      }
       return Measured(
         ordered: ordered.sortedMidYs, unordered: unordered.sortedMidYs, code: sorted(code),
         paragraphs: sorted(paragraphs))
@@ -171,7 +177,9 @@
       _ actual: [CGFloat], _ expected: [CGFloat], _ label: String,
       sourceLocation: SourceLocation = #_sourceLocation
     ) {
-      #expect(actual.count == expected.count, "\(label): \(actual) vs \(expected)", sourceLocation: sourceLocation)
+      #expect(
+        actual.count == expected.count, "\(label): \(actual) vs \(expected)",
+        sourceLocation: sourceLocation)
       for (index, (a, e)) in zip(actual, expected).enumerated() {
         #expect(
           abs(a - e) <= 0.5, "\(label)[\(index)]: \(a) vs \(e) (Δ \(a - e))",
@@ -214,7 +222,8 @@
       for (name, measured) in [("control", control), ("withCode", withCode)] {
         #expect(measured.paragraphs.count == 5, "\(style) \(name) paragraphs")
         expectEqual(
-          measured.ordered, measured.paragraphs.prefix(3).map(\.midY), "\(style) \(name) ordered line")
+          measured.ordered, measured.paragraphs.prefix(3).map(\.midY),
+          "\(style) \(name) ordered line")
         expectEqual(
           measured.unordered, measured.paragraphs.suffix(2).map(\.midY),
           "\(style) \(name) unordered line")
@@ -222,7 +231,8 @@
 
       // `3.` also sits on its title line, as it would if the title were the whole item.
       let titleOnly = await measure("1. First\n\n2. Second\n\n3. **Title:**", style)
-      expectEqual([withCode.ordered[2]], [titleOnly.ordered[2]], "\(style) 3. against its title line")
+      expectEqual(
+        [withCode.ordered[2]], [titleOnly.ordered[2]], "\(style) 3. against its title line")
     }
 
     // MARK: Wrapped first line
@@ -234,11 +244,13 @@
         sentence has wrapped over several lines of the narrow column.
         """
       let one = await measure("- Short", style)
-      let wrapped = await measure("- \(long)\n\n  \(Self.promql.replacingOccurrences(of: "\n", with: "\n  "))", style)
+      let wrapped = await measure(
+        "- \(long)\n\n  \(Self.promql.replacingOccurrences(of: "\n", with: "\n  "))", style)
       #expect(wrapped.code.count == 1)
       expectEqual(wrapped.unordered, one.unordered, "wrapped item marker")
 
-      let ordered = await measure("1. \(long)\n\n   \(Self.promql.replacingOccurrences(of: "\n", with: "\n   "))", style)
+      let ordered = await measure(
+        "1. \(long)\n\n   \(Self.promql.replacingOccurrences(of: "\n", with: "\n   "))", style)
       let single = await measure("1. Short", style)
       expectEqual(ordered.ordered, single.ordered, "wrapped ordered marker")
     }
@@ -249,7 +261,8 @@
       let control = await measure("- one\n\n- two\n\n- three")
       let withBreak = await measure("- one\n\n  ---\n\n- two\n\n  ---\n\n- three\n\n  ---")
       #expect(withBreak.unordered.count == 3)
-      expectEqual([withBreak.unordered[0]], [control.unordered[0]], "marker before a thematic break")
+      expectEqual(
+        [withBreak.unordered[0]], [control.unordered[0]], "marker before a thematic break")
     }
 
     private static let image = "![chart](https://example.invalid/chart.png)"
@@ -310,24 +323,33 @@
       let reference = await measure("- nested\n- second")
       #expect(nested.code.count == 1)
       // The outer and the first nested marker are on the same first line.
-      expectEqual([nested.unordered[0], nested.unordered[1]], [reference.unordered[0], reference.unordered[0]], "outer and nested")
+      expectEqual(
+        [nested.unordered[0], nested.unordered[1]],
+        [reference.unordered[0], reference.unordered[0]], "outer and nested")
 
-      let ordered = await measure("1. 1. nested\n   2. second\n\n   ```\n   code\n   ```\n\n2. next")
+      let ordered = await measure(
+        "1. 1. nested\n   2. second\n\n   ```\n   code\n   ```\n\n2. next")
       let orderedReference = await measure("1. nested\n2. second")
-      expectEqual([ordered.ordered[0], ordered.ordered[1]], [orderedReference.ordered[0], orderedReference.ordered[0]], "ordered outer and nested")
+      expectEqual(
+        [ordered.ordered[0], ordered.ordered[1]],
+        [orderedReference.ordered[0], orderedReference.ordered[0]], "ordered outer and nested")
     }
 
     @Test(arguments: CodeStyle.allCases)
     func codeBlockFirstBlockCentersOnTheBlock(style: CodeStyle) async {
       for source in ["code", "one\ntwo\nthree"] {
         for trailing in ["", "\n\n  after the code"] {
-          let result = await measure("- ```\n  \(source.replacingOccurrences(of: "\n", with: "\n  "))\n  ```\(trailing)", style)
+          let result = await measure(
+            "- ```\n  \(source.replacingOccurrences(of: "\n", with: "\n  "))\n  ```\(trailing)",
+            style)
           let marker = result.unordered.first ?? .nan
           let code = result.code.first ?? .zero
           #expect(marker.isFinite)
           // The marker lands on the middle of the whole block, as it did before this fix.
           // For the toolbar style the block is toolbar plus body, and the middle is of both.
-          #expect(abs(marker - code.midY) <= 0.5, "\(style) \(source.count) \(trailing.isEmpty): \(marker) vs \(code)")
+          #expect(
+            abs(marker - code.midY) <= 0.5,
+            "\(style) \(source.count) \(trailing.isEmpty): \(marker) vs \(code)")
         }
       }
     }
@@ -373,7 +395,8 @@
       }
       .font(.system(size: 14))
       await settle(view, width: 220)
-      return StackFrames(lead: lead.values.values.first ?? .zero, stack: stack.values.values.first ?? .zero)
+      return StackFrames(
+        lead: lead.values.values.first ?? .zero, stack: stack.values.values.first ?? .zero)
     }
 
     @Test(arguments: [VerticalAlignment.firstTextBaseline, .lastTextBaseline])

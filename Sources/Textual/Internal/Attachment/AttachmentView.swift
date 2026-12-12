@@ -87,7 +87,8 @@ struct AttachmentView: View {
           let lines = collection.layouts.first?.lines, lines.indices.contains(lineIndex),
           lines[lineIndex].runs.indices.contains(runIndex),
           let offset = collection.contentOffset(
-            at: TextPosition(indexPath: .init(run: runIndex, line: lineIndex, layout: 0), affinity: .downstream)
+            at: TextPosition(
+              indexPath: .init(run: runIndex, line: lineIndex, layout: 0), affinity: .downstream)
           )
         else { return 1 }
         return range.contains(offset) ? 0.5 : 1
