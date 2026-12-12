@@ -140,6 +140,21 @@ StructuredText(
 )
 ```
 
+### Streaming Markdown
+
+Pass all Markdown received so far to the same view. Keep the stream active through pauses. Code
+appears immediately, completed lines keep their colors, and ending the stream applies the full theme.
+
+```swift
+StructuredText(markdown: receivedMarkdown)
+  .textual.streamingMarkdown(turnIsOpen || stillRevealing)
+  .textual.revealCharacters(visibleCharacters)
+```
+
+The optional reveal count uses characters of the parsed text. Passing `nil` shows all available
+characters. See [Progressive rendering](./Contributor%20Documentation/Progressive%20Rendering.md)
+for pre-parsed content, measurement copies, caret placement and performance.
+
 ### Text Selection
 
 You can control whether users can select text within `InlineText` or `StructuredText` views with the

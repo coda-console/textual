@@ -2,6 +2,7 @@ import SwiftUI
 
 extension StructuredText {
   struct BlockContent<Content: AttributedStringProtocol>: View {
+    @Environment(\.needsTextOffsets) private var contentOffsets
     private let parent: PresentationIntent.IntentType?
     private let content: Content
 
@@ -12,11 +13,11 @@ extension StructuredText {
 
     var body: some View {
       let runs = content.blockRuns(parent: parent)
-
       BlockVStack {
         ForEach(runs.indices, id: \.self) { index in
           let run = runs[index]
           Block(intent: run.intent, content: content[run.range])
+            .markdownBlock(run.range, in: content, offsets: contentOffsets)
         }
       }
     }
@@ -24,28 +25,11 @@ extension StructuredText {
 }
 
 extension StructuredText {
-  struct Block: View {
-    @Environment(\.needsTextOffsets) private var contentOffsets
+  struct Block: View, Equatable {
+    let intent: PresentationIntent.IntentType?
+    let content: AttributedSubstring
 
-    private let intent: PresentationIntent.IntentType?
-    private let content: AttributedSubstring
-
-    init(intent: PresentationIntent.IntentType?, content: AttributedSubstring) {
-      self.intent = intent
-      self.content = content
-    }
-
-    var body: some View {
-      // Its substring's indices are the whole content's, wherever the block is nested.
-      block.environment(
-        \.textRevealOffset,
-        contentOffsets
-          ? content.base.characters.distance(from: content.base.startIndex, to: content.startIndex)
-          : 0
-      )
-    }
-
-    @ViewBuilder private var block: some View {
+    @ViewBuilder var body: some View {
       switch intent?.kind {
       case .paragraph where content.isMathBlock:
         MathBlock(content)
@@ -71,5 +55,21 @@ extension StructuredText {
         Paragraph(content)
       }
     }
+  }
+}
+
+extension View {
+  // SwiftUI can reuse a subtree when its attributed substring is unchanged,
+  // even though the block moved or gained a following sibling. Each level
+  // contributes its local distance and marks the end of its active content.
+  func markdownBlock(
+    _ range: Range<AttributedString.Index>, in parent: some AttributedStringProtocol,
+    offsets: Bool
+  ) -> some View {
+    let distance =
+      offsets ? parent.characters.distance(from: parent.startIndex, to: range.lowerBound) : 0
+    let last = range.upperBound == parent.endIndex
+    return transformEnvironment(\.textRevealOffset) { $0 += distance }
+      .transformEnvironment(\.markdownStream) { $0 = $0.forBlock(isLast: last) }
   }
 }

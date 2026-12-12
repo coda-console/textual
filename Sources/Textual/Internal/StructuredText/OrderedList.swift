@@ -1,13 +1,11 @@
 import SwiftUI
 
-// MARK: - Overview
-//
-// OrderedList aligns all list item markers to a consistent width for uniform layout. Each marker
-// measures itself and reports its width via preferences. The maximum width is taken and applied
-// to all markers, ensuring alignment even when marker widths vary (e.g., "1." vs "10.").
+// Decimal markers use monospaced digits. Size the column from the last
+// ordinal during layout. Custom markers still report their intrinsic width.
 
 extension StructuredText {
   struct OrderedList: View {
+    @Environment(\.needsTextOffsets) private var contentOffsets
     @Environment(\.listItemSpacing) private var listItemSpacing
     @Environment(\.textEnvironment) private var textEnvironment
 
@@ -21,8 +19,17 @@ extension StructuredText {
       self.content = content
     }
 
+    // Keep the example identical while adding rows of the same digit count.
+    private func decimalWidthExample(for last: PresentationIntent.IntentType?) -> Int {
+      guard case .listItem(let ordinal) = last?.kind else { return 1 }
+      var example = 1
+      while example <= ordinal / 10 { example *= 10 }
+      return example
+    }
+
     var body: some View {
       let runs = content.blockRuns(parent: intent)
+      let sizingOrdinal = decimalWidthExample(for: runs.last?.intent)
 
       BlockVStack {
         ForEach(runs.indices, id: \.self) { index in
@@ -31,13 +38,15 @@ extension StructuredText {
           OrderedListItem(
             intent: run.intent,
             content: content[run.range],
-            markerWidth: markerWidth
+            markerWidth: markerWidth, sizingOrdinal: sizingOrdinal
           )
+          .markdownBlock(run.range, in: content, offsets: contentOffsets)
         }
       }
       .onPreferenceChange(MarkerWidthKey.self) { @MainActor in
         markerWidth = $0
       }
+      .transformPreference(MarkerWidthKey.self) { $0 = nil }
       .environment(\.resolvedListItemSpacing, listItemSpacing.resolve(in: textEnvironment))
       .environment(\.listItemSpacingEnabled, true)
     }
@@ -52,15 +61,17 @@ extension StructuredText {
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
     private let markerWidth: CGFloat?
+    private let sizingOrdinal: Int
 
     init(
       intent: PresentationIntent.IntentType?,
       content: AttributedSubstring,
-      markerWidth: CGFloat?
+      markerWidth: CGFloat?, sizingOrdinal: Int
     ) {
       self.intent = intent
       self.content = content
       self.markerWidth = markerWidth
+      self.sizingOrdinal = sizingOrdinal
     }
 
     var body: some View {
@@ -79,26 +90,32 @@ extension StructuredText {
       }
     }
 
-    private var marker: some View {
+    @ViewBuilder private var marker: some View {
+      if orderedListMarker is DecimalListMarker {
+        ZStack(alignment: .trailing) {
+          if ordinal < sizingOrdinal {
+            marker(for: sizingOrdinal).hidden().accessibilityHidden(true)
+              .transformPreference(Text.LayoutKey.self) { $0 = [] }
+          }
+          marker(for: ordinal)
+        }
+        .fixedSize()
+      } else {
+        marker(for: ordinal)
+          .fixedSize()
+          .background {
+            GeometryReader { proxy in
+              Color.clear.preference(key: MarkerWidthKey.self, value: proxy.size.width)
+            }
+          }
+          .frame(width: markerWidth, alignment: .trailing)
+      }
+    }
+
+    private func marker(for number: Int) -> some View {
       AnyView(
         orderedListMarker.resolve(
-          configuration: .init(
-            indentationLevel: indentationLevel,
-            ordinal: ordinal
-          )
-        )
-      )
-      .background {
-        // Propagate the marker width
-        GeometryReader { proxy in
-          Color.clear
-            .preference(
-              key: MarkerWidthKey.self,
-              value: proxy.size.width
-            )
-        }
-      }
-      .frame(width: markerWidth, alignment: .trailing)
+          configuration: .init(indentationLevel: indentationLevel, ordinal: number)))
     }
 
     private var indentationLevel: Int {

@@ -3,7 +3,6 @@ import SwiftUI
 extension StructuredText {
   struct TableCell: View {
     @Environment(\.tableCellStyle) private var tableCellStyle
-    @Environment(\.needsTextOffsets) private var contentOffsets
 
     private let content: AttributedSubstring
     private let identifier: TableCell.Identifier
@@ -32,16 +31,10 @@ extension StructuredText {
       AnyView(resolvedStyle)
     }
 
-    @ViewBuilder private var label: some View {
-      let fragment = WithInlineStyle(AttributedString(content)) {
+    private var label: some View {
+      WithInlineStyle(AttributedString(content)) {
         TextFragment($0)
       }
-      fragment.environment(
-        \.textRevealOffset,
-        contentOffsets
-          ? content.base.characters.distance(from: content.base.startIndex, to: content.startIndex)
-          : 0
-      )
     }
 
     private var indentationLevel: Int {
@@ -78,12 +71,8 @@ extension StructuredText.TableCell {
       self.vertical = vertical
     }
   }
+}
 
-  struct SpacingKey: PreferenceKey {
-    static let defaultValue = Spacing()
-
-    static func reduce(value: inout Spacing, nextValue: () -> Spacing) {
-      value = nextValue()
-    }
-  }
+extension EnvironmentValues {
+  @Entry var tableCellSpacing = StructuredText.TableCell.Spacing()
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 extension StructuredText {
   struct UnorderedList: View {
+    @Environment(\.needsTextOffsets) private var contentOffsets
     @Environment(\.listItemSpacing) private var listItemSpacing
     @Environment(\.textEnvironment) private var textEnvironment
 
@@ -24,6 +25,7 @@ extension StructuredText {
             intent: run.intent,
             content: content[run.range]
           )
+          .markdownBlock(run.range, in: content, offsets: contentOffsets)
         }
       }
       .environment(\.resolvedListItemSpacing, listItemSpacing.resolve(in: textEnvironment))

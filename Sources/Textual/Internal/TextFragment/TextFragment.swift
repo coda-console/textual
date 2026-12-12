@@ -57,7 +57,7 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
       content: content,
       text: textBuilder.text.customAttribute(
         TextFragmentAttribute(offset: offset, characters: textBuilder.characters)),
-      offset: offset, attachments: content.attachments()
+      offset: offset, attachments: textBuilder.attachments
     )
     // Only the fragment at the moving boundary needs a new renderer and
     // accessibility label. Keep earlier fragments on the normal text path.

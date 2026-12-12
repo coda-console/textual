@@ -11,8 +11,6 @@ extension StructuredText {
   struct Table: View {
     @Environment(\.tableStyle) private var tableStyle
 
-    @State private var spacing = TableCell.Spacing()
-
     private let intent: PresentationIntent.IntentType?
     private let content: AttributedSubstring
     private let columns: [PresentationIntent.TableColumn]
@@ -29,19 +27,28 @@ extension StructuredText {
 
     var body: some View {
       let configuration = TableStyleConfiguration(
-        label: .init(label),
+        label: .init(Cells(intent: intent, content: content, columns: columns)),
         indentationLevel: indentationLevel
       )
-      let resolvedStyle = tableStyle.resolve(configuration: configuration)
-        .onPreferenceChange(TableCell.SpacingKey.self) { @MainActor in
-          spacing = $0
-        }
-
-      AnyView(resolvedStyle)
+      let resolved = tableStyle.resolve(configuration: configuration)
+      AnyView(resolved)
     }
 
-    @ViewBuilder
-    private var label: some View {
+    private var indentationLevel: Int {
+      content.runs.first?.presentationIntent?.indentationLevel ?? 0
+    }
+  }
+
+  // The style supplies spacing to its label before Grid's very first proposal.
+  // Reporting it back to Table via a preference would resize every row later.
+  private struct Cells: View {
+    @Environment(\.needsTextOffsets) private var contentOffsets
+    @Environment(\.tableCellSpacing) private var spacing
+    let intent: PresentationIntent.IntentType?
+    let content: AttributedSubstring
+    let columns: [PresentationIntent.TableColumn]
+
+    var body: some View {
       let rowRuns = content.blockRuns(parent: intent)
 
       Grid(horizontalSpacing: spacing.horizontal, verticalSpacing: spacing.vertical) {
@@ -56,16 +63,13 @@ extension StructuredText {
               let cellContent = rowContent[cellRun.range]
 
               TableCell(cellContent, row: rowIndex, column: columnIndex)
+                .markdownBlock(cellRun.range, in: content, offsets: contentOffsets)
                 .gridColumnAlignment(alignment(for: columnIndex))
             }
           }
         }
       }
       .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var indentationLevel: Int {
-      content.runs.first?.presentationIntent?.indentationLevel ?? 0
     }
 
     private func alignment(for columnIndex: Int) -> HorizontalAlignment {

@@ -96,42 +96,51 @@ final class TextFragmentCharacters: Hashable, Sendable {
   private let end: Boundary
   var count: Int { end.characters }
 
-  init(_ content: some AttributedStringProtocol) {
+  init(_ content: some AttributedStringProtocol, hasAttachments: Bool = true) {
     var starts: [Int] = []
     var exceptions: [Boundary] = []
     var end = Boundary()
-    for run in content.runs {
-      let characters = content[run.range].characters
-      if run.textual.attachment != nil {
-        // All the alternative text shares one placeholder.
-        let length = characters.count
+    func append(_ characters: AttributedString.CharacterView) {
+      var text = String(characters)
+      let length = text.utf16.count
+      // LF, CR and the leading byte of U+2029. Avoid walking ordinary
+      // single-unit characters individually on the first layout.
+      if length == characters.count,
+        !text.withUTF8({ $0.contains(0x0A) || $0.contains(0x0D) || $0.contains(0xE2) })
+      {
         end.characters += length
-        end.units += 1
-        if length != 1 { exceptions.append(end) }
-      } else {
-        var text = String(characters)
-        let length = text.utf16.count
-        // LF, CR and the leading byte of U+2029. Avoid walking ordinary
-        // single-unit characters individually on the first layout.
-        if length == characters.count,
-          !text.withUTF8({ $0.contains(0x0A) || $0.contains(0x0D) || $0.contains(0xE2) })
-        {
-          end.characters += length
-          end.units += length
-          continue
+        end.units += length
+        return
+      }
+      for character in text {
+        let width = character.utf16.count
+        end.characters += 1
+        end.units += width
+        // CRLF is a single Character. U+2028 wraps without resetting indices.
+        switch character.unicodeScalars.first?.value {
+        case 0x0A, 0x0D, 0x2029: starts.append(end.units)
+        default: break
         }
-        for character in text {
-          let width = character.utf16.count
-          end.characters += 1
-          end.units += width
-          // CRLF is a single Character. U+2028 wraps without resetting indices.
-          switch character.unicodeScalars.first?.value {
-          case 0x0A, 0x0D, 0x2029: starts.append(end.units)
-          default: break
-          }
-          if width != 1 { exceptions.append(end) }
+        if width != 1 { exceptions.append(end) }
+      }
+    }
+
+    if hasAttachments {
+      for run in content.runs {
+        let characters = content[run.range].characters
+        if run.textual.attachment != nil {
+          // All the alternative text shares one placeholder.
+          let length = characters.count
+          end.characters += length
+          end.units += 1
+          if length != 1 { exceptions.append(end) }
+        } else {
+          append(characters)
         }
       }
+    } else {
+      // Syntax colors can split runs, but do not affect character offsets.
+      append(content.characters)
     }
     self.paragraphStarts = starts
     self.exceptions = exceptions
