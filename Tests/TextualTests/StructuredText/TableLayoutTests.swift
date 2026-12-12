@@ -68,9 +68,10 @@
       #expect(layout.horizontalDividers().count == 4)
       #expect(layout.horizontalDividers().allSatisfy { $0.height == 1 })
       if width == 634 && fontSize == 18 {
-        // Both leading cells in rows ② and ③ must actually wrap in the reproducer.
+        // Both leading cells in rows ② and ③ must wrap. The exact number of lines
+        // depends on system font metrics.
         for index in [6, 7, 9, 10] {
-          #expect(measurements.lineCounts[index] == 2)
+          #expect(measurements.lineCounts[index] >= 2)
         }
       }
     }

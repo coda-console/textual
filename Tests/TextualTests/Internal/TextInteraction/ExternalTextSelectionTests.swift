@@ -366,6 +366,10 @@
       #expect(view.model.selectedRange == nil)
       #expect(!view.responds(to: #selector(NSResponder.selectAll(_:))))
       #expect(!view.responds(to: #selector(NSResponder.moveRightAndModifySelection(_:))))
+
+      view.external = nil
+      #expect(view.responds(to: #selector(NSResponder.selectAll(_:))))
+      #expect(view.responds(to: #selector(NSResponder.moveRightAndModifySelection(_:))))
     }
 
     @Test

@@ -1,5 +1,6 @@
 #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit) && !targetEnvironment(macCatalyst)
   import SwiftUI
+  import Synchronization
 
   // MARK: - Overview
   //
@@ -20,8 +21,12 @@
     var openURL: OpenURLAction
     var actions: [TextSelectionAction]
     var plainTextTapAction: (() -> Void)?
+    // AppKit can query responds(to:) outside the main actor. Only expose
+    // whether the holder owns the selection commands across that boundary.
+    private nonisolated let hasExternalSelection = Atomic<Bool>(false)
     var external: ExternalTextSelection? {
       didSet {
+        hasExternalSelection.store(external != nil, ordering: .relaxed)
         guard let external else { return }
         external.probe?.register(self)
         if model.selectedRange != nil {
@@ -417,7 +422,7 @@
       return frame.isNull ? nil : convert(frame, to: nil)
     }
 
-    private static let selectionCommands: Set<Selector> = [
+    private nonisolated static let selectionCommands: Set<Selector> = [
       #selector(selectAll(_:)),
       #selector(moveRightAndModifySelection(_:)),
       #selector(moveLeftAndModifySelection(_:)),
@@ -430,7 +435,7 @@
     ]
 
     override func responds(to aSelector: Selector!) -> Bool {
-      if external != nil, Self.selectionCommands.contains(aSelector) {
+      if hasExternalSelection.load(ordering: .relaxed), Self.selectionCommands.contains(aSelector) {
         return false
       }
       return super.responds(to: aSelector)
