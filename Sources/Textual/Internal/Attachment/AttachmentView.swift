@@ -15,19 +15,25 @@ import SwiftUI
 struct AttachmentView: View {
   #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit)
     @Environment(TextSelectionModel.self) private var textSelectionModel: TextSelectionModel?
+    @Environment(\.activeExternalTextSelection) private var external
+    @Environment(\.textReveal) private var reveal
   #endif
   private let attachments: Set<AnyAttachment>
   private let origin: CGPoint
   private let layout: Text.Layout
+  /// Where the revealed glyphs end; attachments after it are not drawn.
+  private let revealEnd: Text.Layout.CharacterIndex?
 
   init(
     attachments: Set<AnyAttachment>,
     origin: CGPoint,
-    layout: Text.Layout
+    layout: Text.Layout,
+    revealEnd: Text.Layout.CharacterIndex? = nil
   ) {
     self.attachments = attachments
     self.origin = origin
     self.layout = layout
+    self.revealEnd = revealEnd
   }
 
   var body: some View {
@@ -37,6 +43,7 @@ struct AttachmentView: View {
         for (runIndex, run) in zip(line.indices, line) {
           guard
             let attachment = run.attachment,
+            revealEnd.map({ end in run.characterIndices.contains { $0 < end } }) ?? true,
             let symbol = context.resolveSymbol(id: attachment)
           else {
             continue
@@ -48,7 +55,13 @@ struct AttachmentView: View {
             runIndex: runIndex
           )
 
-          context.draw(symbol, in: run.typographicBounds.rect)
+          context.draw(
+            symbol,
+            in: attachment.drawingBounds(
+              placeholder: run.typographicBounds.rect,
+              line: line.typographicBounds.rect
+            )
+          )
         }
       }
     } symbols: {
@@ -65,6 +78,18 @@ struct AttachmentView: View {
     runIndex: Int
   ) -> CGFloat {
     #if TEXTUAL_ENABLE_TEXT_SELECTION && canImport(AppKit)
+      if let external {
+        let collection = SingleTextLayoutCollection(layout: layout, reveal: reveal)
+        guard
+          attachment.selectionStyle == .object, let range = external.range,
+          let lines = collection.layouts.first?.lines, lines.indices.contains(lineIndex),
+          lines[lineIndex].runs.indices.contains(runIndex),
+          let offset = collection.contentOffset(
+            at: TextPosition(indexPath: .init(run: runIndex, line: lineIndex, layout: 0), affinity: .downstream)
+          )
+        else { return 1 }
+        return range.contains(offset) ? 0.5 : 1
+      }
       guard
         attachment.selectionStyle == .object,
         let textSelectionModel,

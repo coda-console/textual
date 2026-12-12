@@ -19,19 +19,31 @@ import SwiftUI
 extension TextFragment {
   @MainActor @Observable final class TextBuilder {
     var text: Text
+    @ObservationIgnored let characters: TextFragmentCharacters
 
     @ObservationIgnored private let content: Content
     @ObservationIgnored private let cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>
 
-    init(_ content: Content, environment: TextEnvironmentValues) {
-      let attachmentSizes = content.attachmentSizes(for: .unspecified, in: environment)
+    @ObservationIgnored private let drawsBackgrounds: Bool
+
+    /// `drawsBackgrounds`: whether the text's background colors are left to the view behind it
+    /// (`EnvironmentValues.drawsInlineBackgrounds`), tagged on their runs instead of drawn by the `Text`.
+    /// `containerSize`: the container the text is in now, if it is known, for its attachments' sizes.
+    init(
+      _ content: Content, environment: TextEnvironmentValues, drawsBackgrounds: Bool, containerSize: CGSize?
+    ) {
+      let attachmentSizes = content.attachmentSizes(
+        for: containerSize.map { .init($0) } ?? .unspecified, in: environment)
 
       self.text = Text(
         attributedString: content,
         attachmentSizes: attachmentSizes,
+        drawsBackgrounds: drawsBackgrounds,
         in: environment
       )
+      self.drawsBackgrounds = drawsBackgrounds
       self.content = content
+      self.characters = TextFragmentCharacters(content)
       self.cache = NSCache()
       self.cache.countLimit = 10
 
@@ -48,6 +60,7 @@ extension TextFragment {
         let text = Text(
           attributedString: content,
           attachmentSizes: attachmentSizes,
+          drawsBackgrounds: drawsBackgrounds,
           in: environment
         )
         cache.setObject(Box(text), forKey: cacheKey)
@@ -62,19 +75,36 @@ extension Text {
   fileprivate init(
     attributedString: some AttributedStringProtocol,
     attachmentSizes: [AttachmentKey: CGSize],
+    drawsBackgrounds: Bool,
     in environment: TextEnvironmentValues
   ) {
-    let textValues = attributedString.runs.map { run in
-      var text: Text
+    // Runs that need nothing of their own are sliced off together, so a highlighted code block makes one `Text`
+    // instead of one per color: every `+` nests the `Text`, and SwiftUI walks that nesting recursively.
+    var texts: [Text] = []
+    var plainRange: Range<AttributedString.Index>?
 
+    for run in attributedString.runs {
       var runEnvironment = environment
       runEnvironment.font = run.font ?? environment.font
 
       let key = run.textual.attachment.map {
         AttachmentKey(attachment: $0, font: runEnvironment.font)
       }
+      let size = key.flatMap { attachmentSizes[$0] }
+      let background = drawsBackgrounds && size == nil ? run.swiftUI.backgroundColor : nil
 
-      if let key, let size = attachmentSizes[key] {
+      guard size != nil || background != nil || run.link != nil else {
+        plainRange = (plainRange?.lowerBound ?? run.range.lowerBound)..<run.range.upperBound
+        continue
+      }
+      if let range = plainRange {
+        texts.append(Text(AttributedString(attributedString[range])))
+        plainRange = nil
+      }
+
+      var text: Text
+
+      if let key, let size {
         // Create placeholder
         text = Text(placeholderSize: size)
           .baselineOffset(key.attachment.baselineOffset(in: runEnvironment))
@@ -85,7 +115,15 @@ extension Text {
             )
           )
       } else {
-        text = Text(AttributedString(attributedString[run.range]))
+        var plain = AttributedString(attributedString[run.range])
+        if background != nil {
+          plain.swiftUI.backgroundColor = nil
+        }
+        text = Text(plain)
+      }
+
+      if let background {
+        text = text.customAttribute(InlineBackgroundAttribute(color: background))
       }
 
       // Add link attribute for TextLinkInteraction
@@ -93,12 +131,19 @@ extension Text {
         text = text.customAttribute(LinkAttribute(link))
       }
 
-      return text
+      texts.append(text)
+    }
+    if let range = plainRange {
+      texts.append(Text(AttributedString(attributedString[range])))
     }
 
-    self = textValues.reduce(Text(verbatim: "")) { partialResult, text in
-      partialResult + text
+    // Join in pairs, level by level, so the nesting is log2 of the count rather than the count.
+    while texts.count > 1 {
+      texts = stride(from: 0, to: texts.count, by: 2).map { index in
+        index + 1 < texts.count ? texts[index] + texts[index + 1] : texts[index]
+      }
     }
+    self = texts.first ?? Text(verbatim: "")
   }
 
   private init(placeholderSize size: CGSize) {
