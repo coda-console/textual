@@ -3,6 +3,7 @@ import SwiftUI
 extension StructuredText {
   struct TableCell: View {
     @Environment(\.tableCellStyle) private var tableCellStyle
+    @Environment(\.needsTextOffsets) private var contentOffsets
 
     private let content: AttributedSubstring
     private let identifier: TableCell.Identifier
@@ -22,6 +23,8 @@ extension StructuredText {
       let resolvedStyle =
         tableCellStyle
         .resolve(configuration: configuration)
+        // Report the full grid row allocation, even if a wider final proposal unwraps text.
+        .frame(maxHeight: .infinity)
         .anchorPreference(key: BoundsKey.self, value: .bounds) { anchor in
           [identifier: anchor]
         }
@@ -29,10 +32,14 @@ extension StructuredText {
       AnyView(resolvedStyle)
     }
 
-    private var label: some View {
-      WithInlineStyle(AttributedString(content)) {
+    @ViewBuilder private var label: some View {
+      let fragment = WithInlineStyle(AttributedString(content)) {
         TextFragment($0)
       }
+      fragment.environment(
+        \.textRevealOffset,
+        contentOffsets ? content.base.characters.distance(from: content.base.startIndex, to: content.startIndex) : 0
+      )
     }
 
     private var indentationLevel: Int {

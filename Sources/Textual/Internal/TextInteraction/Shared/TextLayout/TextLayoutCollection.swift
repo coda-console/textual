@@ -42,9 +42,13 @@
     var origin: CGPoint { get }
     var bounds: CGRect { get }
     var lines: [any TextLine] { get }
+    /// Where the fragment's content starts in its text's content and how its characters map to code units.
+    var fragment: TextFragmentAttribute? { get }
   }
 
   extension TextLayout {
+    var fragment: TextFragmentAttribute? { nil }
+
     var frame: CGRect {
       bounds.offsetBy(dx: origin.x, dy: origin.y)
     }

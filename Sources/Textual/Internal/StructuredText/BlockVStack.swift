@@ -21,11 +21,15 @@ extension StructuredText {
 
     var body: some View {
       Group(subviews: content) { children in
+        let spacing = children.reduce(BlockSpacing()) {
+          $0.union($1.containerValues.textualBlockSpacing)
+        }
         BlockVStackLayout(textAlignment: textAlignment) {
           ForEach(children) {
-            BlockLayoutView($0)
+            BlockLayoutView($0, spacing: $0.containerValues.textualBlockSpacing)
           }
         }
+        .containerValue(\.textualBlockSpacing, spacing)
       }
     }
   }
@@ -40,28 +44,26 @@ extension StructuredText {
     @Environment(\.listItemSpacingEnabled) private var listItemSpacingEnabled
     @Environment(\.resolvedListItemSpacing) private var resolvedListItemSpacing
 
-    @State private var blockSpacing = BlockSpacing()
-
     private let content: Content
+    private let spacing: BlockSpacing
 
-    init(_ content: Content) {
+    init(_ content: Content, spacing: BlockSpacing) {
       self.content = content
+      self.spacing = spacing
     }
 
     var body: some View {
-      // Read the block spacing preference and apply it as a layout value
-      content
-        .onPreferenceChange(BlockSpacingKey.self) { @MainActor value in
-          // Override with the resolved list item spacing if enabled
-          blockSpacing = listItemSpacingEnabled ? resolvedListItemSpacing : value
-        }
-        .layoutValue(key: BlockSpacingKey.self, value: blockSpacing)
+      content.layoutValue(
+        key: BlockSpacingKey.self,
+        value: listItemSpacingEnabled ? resolvedListItemSpacing : spacing
+      )
     }
   }
 
-  fileprivate struct BlockVStackLayout: Layout {
+  struct BlockVStackLayout: Layout {
     struct Cache {
       let spacings: [CGFloat]
+      var preferredSpacing: ViewSpacing?
     }
 
     let textAlignment: TextAlignment
@@ -79,6 +81,16 @@ extension StructuredText {
             ?? current.spacing.distance(to: next.spacing, along: .vertical)
         }
       )
+    }
+
+    func spacing(subviews: Subviews, cache: inout Cache) -> ViewSpacing {
+      if let spacing = cache.preferredSpacing { return spacing }
+      // Preserve Layout's default union on every edge, without traversing nested
+      // blocks again for each ancestor's spacing query. Default updateCache
+      // recreates this cache when the layout or its subviews change.
+      let spacing = subviews.reduce(into: ViewSpacing()) { $0.formUnion($1.spacing) }
+      cache.preferredSpacing = spacing
+      return spacing
     }
 
     func sizeThatFits(
@@ -100,6 +112,43 @@ extension StructuredText {
       size.height += cache.spacings.reduce(0, +)
 
       return size
+    }
+
+    // A layout that implements `explicitAlignment` replaces SwiftUI's own baseline synthesis for the
+    // guides it answers, so the baselines are reproduced here: the first one comes from the first
+    // block that has one, the last one from the last block that has one. `.firstTextCenter` comes
+    // from the first block alone, so later blocks (code blocks, images, rules, nested lists) don't
+    // pull a list marker away from the item's first line. Every other guide keeps the default.
+    func explicitAlignment(
+      of guide: VerticalAlignment,
+      in bounds: CGRect,
+      proposal: ProposedViewSize,
+      subviews: Subviews, cache: inout Cache
+    ) -> CGFloat? {
+      guard guide == .firstTextCenter || guide == .firstTextBaseline || guide == .lastTextBaseline
+      else { return nil }
+
+      let viewProposal = ProposedViewSize(width: proposal.width, height: nil)
+      var y = bounds.minY
+      var lastBaseline: CGFloat?
+
+      for (index, view) in zip(subviews.indices, subviews) {
+        let dimensions = view.dimensions(in: viewProposal)
+
+        if guide == .firstTextCenter {
+          return y + dimensions[guide]
+        } else if let baseline = dimensions[explicit: guide] {
+          if guide == .firstTextBaseline { return y + baseline }
+          lastBaseline = y + baseline
+        }
+
+        y += dimensions.height
+        if index < subviews.count - 1 {
+          y += cache.spacings[index]
+        }
+      }
+
+      return lastBaseline
     }
 
     func placeSubviews(

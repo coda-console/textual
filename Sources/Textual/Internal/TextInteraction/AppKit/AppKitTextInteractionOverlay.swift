@@ -20,17 +20,24 @@
     }
 
     func makeNSView(context: Context) -> NSTextInteractionView {
-      NSTextInteractionView(
+      let view = NSTextInteractionView(
         model: model,
         exclusionRects: overflowFrames,
-        openURL: context.environment.openURL
+        openURL: context.environment.openURL,
+        actions: context.environment.textSelectionActions,
+        plainTextTapAction: context.environment.plainTextTapAction
       )
+      view.external = context.environment.activeExternalTextSelection
+      return view
     }
 
     func updateNSView(_ nsView: NSTextInteractionView, context: Context) {
       nsView.model = model
       nsView.exclusionRects = overflowFrames
       nsView.openURL = context.environment.openURL
+      nsView.actions = context.environment.textSelectionActions
+      nsView.plainTextTapAction = context.environment.plainTextTapAction
+      nsView.external = context.environment.activeExternalTextSelection
     }
   }
 #endif
