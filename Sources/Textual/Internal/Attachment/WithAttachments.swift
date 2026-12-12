@@ -1,23 +1,13 @@
 import SwiftUI
 
-// MARK: - Overview
-//
-// `WithAttachments` resolves attachment references in an `AttributedString`.
-//
-// Markup parsing keeps some items as URL attributes:
-// - `run.imageURL` for images
-// - `run.textual.emojiURL` for custom emoji references emitted by pattern expansion
-//
-// This view asynchronously loads those URLs using the environment-provided attachment loaders and
-// writes the resolved attachments back into the attributed string as `Textual.Attachment`
-// attributes. The rest of the rendering pipeline treats attachment runs like any other span.
-
+/// Load each resource independently and apply results at the current ranges.
+/// Appends can move a resource while its original request is still running.
 struct WithAttachments<Content: View>: View {
-  @Environment(\.imageAttachmentLoader) private var imageAttachmentLoader
-  @Environment(\.emojiAttachmentLoader) private var emojiAttachmentLoader
-  @Environment(\.colorEnvironment) private var colorEnvironment
+  @Environment(\.imageAttachmentLoader) private var imageLoader
+  @Environment(\.emojiAttachmentLoader) private var emojiLoader
+  @Environment(\.colorEnvironment) private var environment
 
-  @State private var model = Model()
+  @State private var loader = AttachmentResolver()
 
   private let attributedString: AttributedString
   private let content: (AttributedString) -> Content
@@ -31,85 +21,83 @@ struct WithAttachments<Content: View>: View {
   }
 
   var body: some View {
-    content(model.resolvedAttributedString ?? attributedString)
-      .task(id: attributedString) {
-        await model.resolveAttachments(
-          in: attributedString,
-          imageAttachmentLoader: imageAttachmentLoader,
-          emojiAttachmentLoader: emojiAttachmentLoader,
-          environment: colorEnvironment
-        )
+    let plan = AttachmentPlan(attributedString, environment: environment)
+    let requests = plan.requests
+    content(plan.applying(loader.resolved))
+      .task(id: requests) {
+        guard !Task.isCancelled else { return }
+        loader.update(requests, images: imageLoader, emoji: emojiLoader)
       }
+      .onDisappear { loader.cancelPending() }
   }
 }
 
-extension WithAttachments {
-  @MainActor @Observable final class Model {
-    var resolvedAttributedString: AttributedString?
+struct AttachmentPlan {
+  struct Request: Hashable, Sendable {
+    let url: URL
+    let text: String
+    let isEmoji: Bool
+    let placeholder: AnyAttachment?
+    let environment: ColorEnvironmentValues
+  }
 
-    func resolveAttachments(
-      in attributedString: AttributedString,
-      imageAttachmentLoader: any AttachmentLoader,
-      emojiAttachmentLoader: any AttachmentLoader,
-      environment: ColorEnvironmentValues
-    ) async {
-      guard attributedString.containsValues(for: [\.imageURL, \.textual.emojiURL]) else {
-        return
+  private let source: AttributedString
+  private var locations: [Request: [Range<AttributedString.Index>]] = [:]
+  var requests: Set<Request> { Set(locations.keys) }
+
+  init(_ source: AttributedString, environment: ColorEnvironmentValues) {
+    self.source = source
+    for run in source.runs {
+      guard let url = run.imageURL ?? run.textual.emojiURL else { continue }
+      let request = Request(
+        url: url, text: String(source[run.range].characters), isEmoji: run.imageURL == nil,
+        placeholder: run.textual.attachment, environment: environment)
+      locations[request, default: []].append(run.range)
+    }
+  }
+
+  func applying(_ resolved: [Request: AnyAttachment]) -> AttributedString {
+    var current = source
+    for (request, ranges) in locations {
+      guard let attachment = resolved[request] else { continue }
+      for range in ranges {
+        current[range].textual.attachment = attachment
       }
+    }
+    return current
+  }
+}
 
-      var attachments: [AnyAttachment] = []
-      var ranges: [Range<AttributedString.Index>] = []
+/// Keep only the loads and results that the mounted document still needs.
+/// A new URL must not restart an earlier load or hold up images that are ready.
+@MainActor @Observable final class AttachmentResolver {
+  typealias Request = AttachmentPlan.Request
+  private(set) var resolved: [Request: AnyAttachment] = [:]
+  @ObservationIgnored private(set) var pending: [Request: Task<Void, Never>] = [:]
 
-      await withTaskGroup(
-        of: (AnyAttachment?, Range<AttributedString.Index>).self
-      ) { group in
-        for run in attributedString.runs {
-          if let imageURL = run.imageURL {
-            group.addTask {
-              let attachment = try? await imageAttachmentLoader.attachment(
-                for: imageURL,
-                text: String(attributedString[run.range].characters[...]),
-                environment: environment
-              )
-              return (attachment.map(AnyAttachment.init), run.range)
-            }
-          } else if let emojiURL = run.textual.emojiURL {
-            group.addTask {
-              let attachment = try? await emojiAttachmentLoader.attachment(
-                for: emojiURL,
-                text: String(attributedString[run.range].characters[...]),
-                environment: environment
-              )
-              return (attachment.map(AnyAttachment.init), run.range)
-            }
-          }
-        }
-
-        for await (attachment, range) in group {
-          guard let attachment else { continue }
-
-          attachments.append(attachment)
-          ranges.append(range)
-        }
-      }
-
-      resolveAttachmentsFinished(
-        attributedString: attributedString,
-        attachments: Array(zip(ranges, attachments))
-      )
+  func update(_ requests: Set<Request>, images: any AttachmentLoader, emoji: any AttachmentLoader) {
+    for request in pending.keys where !requests.contains(request) {
+      pending.removeValue(forKey: request)?.cancel()
+    }
+    for request in resolved.keys where !requests.contains(request) {
+      resolved.removeValue(forKey: request)
     }
 
-    private func resolveAttachmentsFinished(
-      attributedString: AttributedString,
-      attachments: [(Range<AttributedString.Index>, AnyAttachment)]
-    ) {
-      var attributedString = attributedString
-
-      for (range, attachment) in attachments {
-        attributedString[range].textual.attachment = attachment
+    for request in requests where resolved[request] == nil && pending[request] == nil {
+      let loader = request.isEmoji ? emoji : images
+      pending[request] = Task { [weak self] in
+        guard !Task.isCancelled else { return }
+        let attachment = try? await loader.attachment(
+          for: request.url, text: request.text, environment: request.environment)
+        guard !Task.isCancelled, let self else { return }
+        self.pending[request] = nil
+        if let attachment { self.resolved[request] = AnyAttachment(attachment) }
       }
-
-      self.resolvedAttributedString = attributedString
     }
+  }
+
+  func cancelPending() {
+    for task in pending.values { task.cancel() }
+    pending.removeAll()
   }
 }

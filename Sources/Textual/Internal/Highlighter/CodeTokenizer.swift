@@ -48,6 +48,8 @@ struct CodeToken: Hashable, Sendable {
     }
 
     func tokenize(code: String, language: String) -> [CodeToken] {
+      // A newer request can supersede this one while it waits for the JS actor.
+      guard !Task.isCancelled else { return [] }
       guard
         let tokenizeCode = context.objectForKeyedSubscript("tokenizeCode"),
         let result = tokenizeCode.call(withArguments: [code, language]),

@@ -19,10 +19,11 @@ import SwiftUI
 extension TextFragment {
   @MainActor @Observable final class TextBuilder {
     var text: Text
+    @ObservationIgnored let attachments: Set<AnyAttachment>
     @ObservationIgnored let characters: TextFragmentCharacters
 
     @ObservationIgnored private let content: Content
-    @ObservationIgnored private let cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>
+    @ObservationIgnored private let cache: NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>?
 
     @ObservationIgnored private let drawsBackgrounds: Bool
 
@@ -44,14 +45,20 @@ extension TextFragment {
       )
       self.drawsBackgrounds = drawsBackgrounds
       self.content = content
-      self.characters = TextFragmentCharacters(content)
-      self.cache = NSCache()
-      self.cache.countLimit = 10
-
-      self.cache.setObject(Box(self.text), forKey: KeyBox(attachmentSizes))
+      self.attachments = Set(attachmentSizes.keys.map(\.attachment))
+      self.characters = TextFragmentCharacters(content, hasAttachments: !attachmentSizes.isEmpty)
+      if attachmentSizes.isEmpty {
+        self.cache = nil
+      } else {
+        let cache = NSCache<KeyBox<[AttachmentKey: CGSize]>, Box<Text>>()
+        cache.countLimit = 10
+        self.cache = cache
+        cache.setObject(Box(self.text), forKey: KeyBox(attachmentSizes))
+      }
     }
 
     func sizeChanged(_ size: CGSize, environment: TextEnvironmentValues) {
+      guard let cache else { return }
       let attachmentSizes = content.attachmentSizes(for: .init(size), in: environment)
       let cacheKey = KeyBox(attachmentSizes)
 
@@ -81,6 +88,16 @@ extension Text {
   ) {
     // Runs that need nothing of their own are sliced off together, so a highlighted code block makes one `Text`
     // instead of one per color: every `+` nests the `Text`, and SwiftUI walks that nesting recursively.
+    if attachmentSizes.isEmpty,
+      !attributedString.runs.contains(where: {
+        $0.link != nil || (drawsBackgrounds && $0.swiftUI.backgroundColor != nil)
+      })
+    {
+      self = Text(
+        AttributedString(attributedString[attributedString.startIndex..<attributedString.endIndex]))
+      return
+    }
+
     var texts: [Text] = []
     var plainRange: Range<AttributedString.Index>?
 

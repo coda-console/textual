@@ -119,6 +119,7 @@ public struct StructuredText: View {
     let attributedString = parsed(markup) { (try? parser.attributedString(for: markup)) ?? .init() }
     WithAttachments(attributedString) {
       BlockContent(content: $0)
+        .environment(\.textRevealOffset, 0)
         .modifier(TextSelectionInteraction())
         .modifier(TextSelectionCoordination())
     }
