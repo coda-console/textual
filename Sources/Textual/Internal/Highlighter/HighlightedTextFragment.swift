@@ -12,7 +12,12 @@ import SwiftUI
 struct HighlightedTextFragment: View {
   @Environment(\.textEnvironment) private var textEnvironment
 
-  @State private var model = Model()
+  private typealias Source = Tuple<AttributedSubstring, String?>
+  @State private var result: (source: Source, tokens: [CodeToken])?
+  @State private var highlighted = Derived<
+    Tuple<[CodeToken], PresentationIntent?, StructuredText.HighlighterTheme, TextEnvironmentValues>,
+    AttributedString
+  >()
 
   private let content: AttributedSubstring
   private let languageHint: String?
@@ -29,45 +34,30 @@ struct HighlightedTextFragment: View {
   }
 
   var body: some View {
-    TextFragment(model.highlightedCode ?? AttributedString(content))
+    let source = Source(content, languageHint)
+    TextFragment(displayedCode(for: source))
       .foregroundStyle(theme.foregroundColor)
-      .task(id: content) {
-        await model.tokenize(
-          content: content,
-          languageHint: languageHint
-        )
-      }
-      .onChange(of: Tuple(model.tokens, textEnvironment)) { _, newValue in
-        model.highlight(
-          tokens: newValue.values.0,
-          presentationIntent: content.presentationIntent,
-          using: theme,
-          environment: newValue.values.1
-        )
+      .task(id: source) {
+        guard let languageHint, let tokenizer = CodeTokenizer.shared else {
+          result = nil
+          return
+        }
+        guard !Task.isCancelled else { return }
+        let tokens = await tokenizer.tokenize(
+          code: String(content.characters), language: languageHint)
+        guard !Task.isCancelled else { return }
+        result = (source, tokens)
       }
   }
-}
 
-extension HighlightedTextFragment {
-  @MainActor @Observable final class Model {
-    var tokens: [CodeToken] = []
-    var highlightedCode: AttributedString?
-
-    func tokenize(content: AttributedSubstring, languageHint: String?) async {
-      let code = String(content.characters[...])
-      tokens = [CodeToken(content: code, type: .plain)]
-
-      if let tokenizer = CodeTokenizer.shared, let languageHint {
-        tokens = await tokenizer.tokenize(code: code, language: languageHint)
-      }
-    }
-
-    func highlight(
-      tokens: [CodeToken],
-      presentationIntent: PresentationIntent?,
-      using theme: StructuredText.HighlighterTheme,
-      environment: TextEnvironmentValues
-    ) {
+  private func displayedCode(for source: Source) -> AttributedString {
+    // During an append, show the current code immediately. A previous task's
+    // shorter result must never replace it while the new tokens are pending.
+    guard let result, result.source == source else { return AttributedString(content) }
+    let tokens = result.tokens
+    let presentationIntent = content.presentationIntent
+    let environment = textEnvironment
+    return highlighted(Tuple(tokens, presentationIntent, theme, environment)) {
       var attributes = AttributeContainer()
       // Re-apply the presentation intent for pasteboard formatters
       attributes.presentationIntent = presentationIntent
@@ -87,7 +77,7 @@ extension HighlightedTextFragment {
         highlightedCode.append(content)
       }
 
-      self.highlightedCode = highlightedCode
+      return highlightedCode
     }
   }
 }

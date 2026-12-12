@@ -50,14 +50,7 @@ struct TextLinkInteraction: ViewModifier {
             x: value.location.x - origin.x,
             y: value.location.y - origin.y
           )
-          let runs = layout.flatMap(\.self)
-          let end = layout.textualRevealEnd(reveal)
-          let run = runs.first { run in
-            guard let end else { return run.typographicBounds.rect.contains(localPoint) }
-            return run.contains { slice in
-              slice.typographicBounds.rect.contains(localPoint) && slice.characterIndices.contains { $0 < end }
-            }
-          }
+          let run = layout.visibleRun(at: localPoint, reveal: reveal)
           switch TextTapResolution(url: run?.url, hasActiveSelection: false) {
           case .openURL(let url):
             openURL(url)
@@ -70,6 +63,27 @@ struct TextLinkInteraction: ViewModifier {
     }
   #endif
 }
+
+#if TEXTUAL_ENABLE_LINKS
+  extension Text.Layout {
+    func visibleRun(at point: CGPoint, reveal: Int?) -> Text.Layout.Run? {
+      var cursor = revealCursor(reveal)
+      for line in self {
+        let end = cursor?.end(for: line)
+        for run in line {
+          if let end {
+            if run.contains(where: { slice in
+              slice.typographicBounds.rect.contains(point) && slice.characterIndices.contains { $0 < end }
+            }) { return run }
+          } else if run.typographicBounds.rect.contains(point) {
+            return run
+          }
+        }
+      }
+      return nil
+    }
+  }
+#endif
 
 /// What a single tap on rendered text should do.
 enum TextTapResolution: Equatable {

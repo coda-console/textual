@@ -28,7 +28,6 @@ import SwiftUI
 
 struct TextFragment<Content: AttributedStringProtocol>: View {
   @Environment(\.textEnvironment) private var textEnvironment
-  @Environment(\.textReveal) private var reveal
   @Environment(\.textRevealOffset) private var revealOffset
   @Environment(\.drawsInlineBackgrounds) private var drawsBackgrounds
   @State private var builder = Derived<BuilderKey, TextBuilder>()
@@ -52,26 +51,47 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
         content, environment: textEnvironment, drawsBackgrounds: drawsBackgrounds,
         containerSize: containerSize.wrappedValue)
     }
-    let text = textBuilder.text
-      .customAttribute(TextFragmentAttribute(offset: revealOffset, characters: textBuilder.characters))
-    Group {
-      if let reveal {
-        // Read aloud only as far as it shows.
-        text
-          .textRenderer(TextRevealRenderer(count: reveal))
-          .accessibilityLabel(Text(verbatim: String(content.characters.prefix(max(0, reveal - revealOffset)))))
-      } else {
-        text
+    let offset = revealOffset
+    let length = textBuilder.characters.count
+    FragmentBody(
+      content: content,
+      text: textBuilder.text.customAttribute(TextFragmentAttribute(offset: offset, characters: textBuilder.characters)),
+      offset: offset, attachments: content.attachments()
+    )
+      // Only the fragment at the moving boundary needs a new renderer and
+      // accessibility label. Keep earlier fragments on the normal text path.
+      .transformEnvironment(\.textReveal) { reveal in
+        guard let count = reveal else { return }
+        reveal = count >= offset + length ? nil : max(offset, count)
       }
-    }
       .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
         guard let size else { return }
         containerSize.wrappedValue = size
         textBuilder.sizeChanged(size, environment: textEnvironment)
       }
+  }
+
+  private struct FragmentBody: View {
+    @Environment(\.textReveal) private var reveal
+    let content: Content
+    let text: Text
+    let offset: Int
+    let attachments: Set<AnyAttachment>
+
+    var body: some View {
+      Group {
+        if let reveal {
+          text
+            .textRenderer(TextRevealRenderer(count: reveal))
+            .accessibilityLabel(Text(verbatim: String(content.characters.prefix(reveal - offset))))
+        } else {
+          text
+        }
+      }
       .modifier(TextSelectionBackground())
-      .modifier(AttachmentOverlay(attachments: content.attachments(), reveal: reveal))
+      .modifier(AttachmentOverlay(attachments: attachments, reveal: reveal))
       .modifier(TextLinkInteraction(reveal: reveal))
+    }
   }
 }
 
@@ -83,7 +103,7 @@ struct TextFragmentAttribute: TextAttribute {
 
 extension Text.Layout {
   var isTextFragment: Bool {
-    first?.first?[TextFragmentAttribute.self] != nil
+    textFragment != nil
   }
 }
 

@@ -56,7 +56,7 @@
     let origin: CGPoint
 
     var fragment: TextFragmentAttribute? {
-      base.first?.first?[TextFragmentAttribute.self]
+      base.textFragment
     }
 
     private(set) lazy var bounds: CGRect = makeBounds()
@@ -95,6 +95,7 @@
 
     private func makeLines() -> [any TextLine] {
       guard let revealed else { return makeAllLines() }
+      guard revealed > 0 else { return [] }
       return makeAllLines().prefix { line in
         line.runs.first?.slices.first.map { $0.characterRange.lowerBound < revealed } ?? false
       }.map { RevealedTextLine(base: $0, revealed: revealed) }

@@ -22,24 +22,26 @@ struct AttachmentView: View {
   private let origin: CGPoint
   private let layout: Text.Layout
   /// Where the revealed glyphs end; attachments after it are not drawn.
-  private let revealEnd: Text.Layout.CharacterIndex?
+  private let revealCursor: Text.Layout.RevealCursor?
 
   init(
     attachments: Set<AnyAttachment>,
     origin: CGPoint,
     layout: Text.Layout,
-    revealEnd: Text.Layout.CharacterIndex? = nil
+    revealCursor: Text.Layout.RevealCursor? = nil
   ) {
     self.attachments = attachments
     self.origin = origin
     self.layout = layout
-    self.revealEnd = revealEnd
+    self.revealCursor = revealCursor
   }
 
   var body: some View {
     Canvas { context, _ in
       context.translateBy(x: origin.x, y: origin.y)
+      var cursor = revealCursor
       for (lineIndex, line) in zip(layout.indices, layout) {
+        let revealEnd = cursor?.end(for: line)
         for (runIndex, run) in zip(line.indices, line) {
           guard
             let attachment = run.attachment,

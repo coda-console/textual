@@ -204,6 +204,24 @@
       #expect(layout.inlineBackgrounds(reveal: 100, covering: []) == all)
     }
 
+    @Test func linkAndBackgroundWaitForTheirParagraphAfterSoftWraps() throws {
+      let prefix = String(repeating: "wrapped 中文 ", count: 12) + "\n"
+      var link = AttributedString("link")
+      let url = try #require(URL(string: "https://example.com"))
+      link.link = url
+      link.backgroundColor = Self.code
+      let layout = try layout(
+        of: AttributedString(prefix) + link, selection: EnabledTextSelectability.self,
+        reveal: prefix.count)
+      #expect(layout.count > 2)
+      let rect = try #require(layout.last?.first?.first?.typographicBounds.rect)
+      let point = CGPoint(x: rect.midX, y: rect.midY)
+      #expect(layout.visibleRun(at: point, reveal: prefix.count) == nil)
+      #expect(layout.visibleRun(at: point, reveal: prefix.count + 1)?.url == url)
+      #expect(layout.inlineBackgrounds(reveal: prefix.count, covering: []).isEmpty)
+      #expect(!layout.inlineBackgrounds(reveal: prefix.count + 1, covering: []).isEmpty)
+    }
+
     @Test func theSelectionIsLeftOutOfTheBackground() throws {
       let layout = try layout(of: Self.content(), selection: EnabledTextSelectability.self)
       let all = try #require(layout.inlineBackgrounds(reveal: nil, covering: []).first).rect

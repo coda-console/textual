@@ -105,14 +105,17 @@ enum InlineBackground {
 extension Text.Layout {
   /// The backgrounds to paint behind the layout when `reveal` characters show, but for what `covering` covers.
   func inlineBackgrounds(reveal: Int?, covering: [CGRect]) -> [InlineBackgroundRect] {
-    let end = textualRevealEnd(reveal)
+    var cursor = revealCursor(reveal)
     let rects = flatMap { line -> [InlineBackgroundRect] in
+      let end = cursor?.end(for: line)
       let runs = line.compactMap { run in
         run[InlineBackgroundAttribute.self].map { attribute in
           InlineBackgroundRun(
             color: attribute.color,
             rect: run.typographicBounds.rect,
-            slices: run.map { .init(rect: $0.typographicBounds.rect, characterIndices: Array($0.characterIndices)) }
+            slices: end == nil ? [] : run.map {
+              .init(rect: $0.typographicBounds.rect, characterIndices: Array($0.characterIndices))
+            }
           )
         }
       }
