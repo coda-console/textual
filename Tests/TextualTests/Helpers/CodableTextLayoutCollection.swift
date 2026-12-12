@@ -70,9 +70,17 @@
 
     init(from decoder: any Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
-      self.attributedString = try NSAttributedString(
-        container.decode(AttributedString.self, forKey: .attributedString)
-      )
+      #if targetEnvironment(macCatalyst)
+        // Catalyst can resolve the iOS fixture's archived UIColor as an AppKit
+        // NSColor. Selection uses Foundation attributes and the recorded geometry.
+        let text = try container.decode(
+          AttributedString.self, forKey: .attributedString,
+          configuration: AttributeScopes.FoundationAttributes.self
+        )
+      #else
+        let text = try container.decode(AttributedString.self, forKey: .attributedString)
+      #endif
+      self.attributedString = NSAttributedString(text)
       self.origin = try container.decode(CGPoint.self, forKey: .origin)
       self.bounds = try container.decode(CGRect.self, forKey: .bounds)
       self._lines = try container.decode([CodableTextLine].self, forKey: .lines)
