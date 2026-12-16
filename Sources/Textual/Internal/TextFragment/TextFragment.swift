@@ -59,11 +59,13 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
         TextFragmentAttribute(offset: offset, characters: textBuilder.characters)),
       offset: offset, attachments: textBuilder.attachments
     )
-    // Only the fragment at the moving boundary needs a new renderer and
-    // accessibility label. Keep earlier fragments on the normal text path.
+    // Keep completed fragments with no active fades on the normal text path.
     .transformEnvironment(\.textReveal) { reveal in
       guard let count = reveal else { return }
       reveal = count >= offset + length ? nil : max(offset, count)
+    }
+    .transformEnvironment(\.textRevealFades) { fades in
+      fades.removeAll { !$0.range.overlaps(offset..<(offset + length)) }
     }
     .onGeometryChange(for: CGSize?.self, of: \.textContainerSize) { size in
       guard let size else { return }
@@ -74,21 +76,40 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
 
   private struct FragmentBody: View {
     @Environment(\.textReveal) private var reveal
+    @Environment(\.textRevealFades) private var fades
     let content: Content
     let text: Text
     let offset: Int
     let attachments: Set<AnyAttachment>
 
     var body: some View {
+      // Changing a SwiftUI textRenderer invalidates measurement. Draw the existing
+      // layout in an overlay so only the canvas changes as the host advances.
+      let label = reveal.map { String(content.characters.prefix($0 - offset)) }
       Group {
-        if let reveal {
+        if fades.isEmpty, let reveal {
           text
-            .textRenderer(TextRevealRenderer(count: reveal))
-            .accessibilityLabel(Text(verbatim: String(content.characters.prefix(reveal - offset))))
+            .textRenderer(TextRevealRenderer(count: reveal, fades: []))
         } else {
           text
+            .opacity(fades.isEmpty ? 1 : 0)
+            .animation(nil, value: fades.isEmpty)
+            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+              if !fades.isEmpty, let anchored = layouts.first {
+                GeometryReader { geometry in
+                  let origin = geometry[anchored.origin]
+                  Canvas { context, _ in
+                    context.translateBy(x: origin.x, y: origin.y)
+                    TextRevealRenderer(count: reveal, fades: fades)
+                      .draw(layout: anchored.layout, in: &context)
+                  }
+                }
+                .allowsHitTesting(false)
+              }
+            }
         }
       }
+      .accessibilityLabel(Text(verbatim: label ?? ""), isEnabled: label != nil)
       .modifier(TextSelectionBackground())
       .modifier(AttachmentOverlay(attachments: attachments, reveal: reveal))
       .modifier(TextLinkInteraction(reveal: reveal))

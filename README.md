@@ -152,7 +152,19 @@ StructuredText(markdown: receivedMarkdown)
 ```
 
 The optional reveal count uses characters of the parsed text. Passing `nil` shows all available
-characters. See [Progressive rendering](./Contributor%20Documentation/Progressive%20Rendering.md)
+characters. To fade in newly revealed glyphs, pass zero-based ranges in the same character
+coordinates and their current opacities. For example, in a frame with 12 visible characters:
+
+```swift
+let fades = [TextRevealFade(8..<10, opacity: 0.8), TextRevealFade(10..<12, opacity: 0.3)]
+StructuredText(markdown: receivedMarkdown)
+  .textual.revealCharacters(12, fades: fades)
+```
+
+The host supplies timing and easing. Fades still apply when the count is `nil`. Remove each
+finished range and stop driving fades when `fades.isEmpty`.
+
+See [Progressive rendering](./Contributor%20Documentation/Progressive%20Rendering.md)
 for pre-parsed content, measurement copies, caret placement and performance.
 
 ### Text Selection
