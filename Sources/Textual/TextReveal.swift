@@ -8,13 +8,30 @@ import SwiftUI
 // placeholder each). It draws the glyphs before its share of the count; selection, links, attachments and
 // accessibility reach no further.
 
+/// A host-driven fade over a zero-based range of Swift characters in the parsed content.
+public struct TextRevealFade: Equatable, Sendable {
+  public let range: Range<Int>
+  public let opacity: Double
+
+  /// Creates a fade with the current opacity, from transparent (0) to opaque (1).
+  public init(_ range: Range<Int>, opacity: Double) {
+    self.range = range
+    self.opacity = opacity
+  }
+}
+
 extension TextualNamespace where Base: View {
   /// Draws ``StructuredText`` or ``InlineText`` only as far as `count` characters of its content, laying it out whole.
   ///
   /// A glyph shows once the first character it draws is reached, an attachment once its first character is. Selection,
   /// links, attachments and accessibility reach only what shows. `nil` shows all of it.
-  public func revealCharacters(_ count: Int?) -> some View {
-    base.environment(\.textReveal, count.map { max(0, $0) })
+  ///
+  /// Supply the current opacity of newly revealed characters in `fades`. The first matching range
+  /// controls each glyph's opacity. Remove completed ranges and stop updating when the array is empty.
+  public func revealCharacters(_ count: Int?, fades: [TextRevealFade] = []) -> some View {
+    base
+      .environment(\.textReveal, count.map { max(0, $0) })
+      .environment(\.textRevealFades, fades)
   }
 }
 
@@ -41,7 +58,7 @@ extension Text.Layout {
     return nil
   }
 
-  private var firstTextIndex: Text.Layout.CharacterIndex? {
+  fileprivate var firstTextIndex: Text.Layout.CharacterIndex? {
     // A bidi line's first visual glyph need not be its first logical character.
     for line in self {
       if let first = line.lazy.flatMap(\.characterIndices).min() { return first }
@@ -69,6 +86,8 @@ extension Text.Layout {
     var paragraph = 0
     var isFirstLine = true
 
+    var paragraphOffset: Int { paragraph == 0 ? 0 : starts[paragraph - 1] }
+
     mutating func end(for line: Text.Layout.Line) -> Text.Layout.CharacterIndex {
       if !isFirstLine, paragraph < starts.count,
         line.isEmpty || line.contains(where: { $0.characterIndices.contains(first) })
@@ -76,8 +95,7 @@ extension Text.Layout {
         paragraph += 1
       }
       isFirstLine = false
-      let offset = paragraph == 0 ? 0 : starts[paragraph - 1]
-      return first.advanced(by: Swift.max(0, length - offset))
+      return first.advanced(by: Swift.max(0, length - paragraphOffset))
     }
   }
 }
@@ -194,26 +212,49 @@ final class TextFragmentCharacters: Hashable, Sendable {
 
 /// Draws a fragment's glyphs as far as the revealed characters reach.
 struct TextRevealRenderer: TextRenderer {
-  let count: Int
+  let count: Int?
+  let fades: [TextRevealFade]
 
   func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-    guard var cursor = layout.revealCursor(count) else {
+    guard let fragment = layout.textFragment, let first = layout.firstTextIndex else {
       for line in layout { context.draw(line) }
       return
     }
+    let characters = fragment.characters
+    let length = characters.units(count.map { $0 - fragment.offset } ?? characters.count)
+    var cursor = Text.Layout.RevealCursor(
+      first: first, length: length, starts: characters.paragraphStarts)
+    let opaqueEnd = fades.reduce(length) { end, fade in
+      min(end, characters.units(fade.range.lowerBound - fragment.offset))
+    }
     for line in layout {
       let end = cursor.end(for: line)
-      if !line.contains(where: { $0.characterIndices.contains { $0 >= end } }) {
+      let opaque = first.advanced(by: max(0, opaqueEnd - cursor.paragraphOffset))
+      if !line.contains(where: { $0.characterIndices.contains { $0 >= opaque } }) {
         context.draw(line)
         continue
       }
+      var hasHiddenGlyphs = false
       for run in line {
-        for slice in run where slice.characterIndices.contains(where: { $0 < end }) {
-          context.draw(slice)
+        for slice in run {
+          guard let index = slice.characterIndices.min() else { continue }
+          guard index < end else {
+            hasHiddenGlyphs = true
+            continue
+          }
+          var glyph = context
+          if index >= opaque {
+            let units = cursor.paragraphOffset + first.distance(to: index)
+            let character = fragment.offset + characters.characters(inUnits: units)
+            if let fade = fades.first(where: { $0.range.contains(character) }) {
+              glyph.opacity *= fade.opacity
+            }
+          }
+          glyph.draw(slice)
         }
       }
-      // Only this line can straddle the boundary, including in bidi text.
-      break
+      // Finish the boundary line even for mixed-direction text.
+      if hasHiddenGlyphs { break }
     }
   }
 }
@@ -221,9 +262,10 @@ struct TextRevealRenderer: TextRenderer {
 extension EnvironmentValues {
   /// The characters of a StructuredText's or InlineText's content that show; nil for all of them.
   @Entry var textReveal: Int? = nil
+  @Entry var textRevealFades: [TextRevealFade] = []
   /// Where the current block's content starts in the revealed content, in characters.
   @Entry var textRevealOffset = 0
 
   // Block offsets stay the same when only the reveal count advances.
-  var needsTextOffsets: Bool { textContentOffsets || textReveal != nil }
+  var needsTextOffsets: Bool { textContentOffsets || textReveal != nil || !textRevealFades.isEmpty }
 }

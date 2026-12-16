@@ -1,5 +1,6 @@
 #if os(macOS)
   import AppKit
+  import os
   import SwiftUI
   import Testing
 
@@ -50,6 +51,167 @@
           .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { probe.height = $0 }
           .frame(width: 290, height: 800, alignment: .topLeading)
       }
+    }
+
+    private struct MeasureFragment: Layout {
+      let measurements: OSAllocatedUnfairLock<Int>
+
+      func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        measurements.withLock { $0 += 1 }
+        return subviews[0].sizeThatFits(proposal)
+      }
+
+      func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+      ) {
+        subviews[0].place(at: bounds.origin, proposal: proposal)
+      }
+    }
+
+    @Test func revealWithoutFadesInstallsTextRenderer() throws {
+      // A fragment's own renderer takes precedence over one inherited from its parent.
+      struct ParentRenderer: TextRenderer {
+        func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize {
+          CGSize(width: 200, height: 50)
+        }
+        func draw(layout: Text.Layout, in context: inout GraphicsContext) {}
+      }
+      func width(_ count: Int?) -> Int? {
+        let renderer = ImageRenderer(
+          content: TextFragment(AttributedString("HH"))
+            .textual.revealCharacters(count)
+            .textRenderer(ParentRenderer())
+            .fixedSize()
+        )
+        return renderer.cgImage?.width
+      }
+      #expect(width(nil) == 200)
+      let partial = try #require(width(1))
+      #expect(partial < 200)
+    }
+
+    @Test func missingFragmentDrawsEveryLine() throws {
+      let text = Text(verbatim: "H\nH").font(.system(size: 24))
+      let renderer = TextRevealRenderer(count: 1, fades: [.init(0..<1, opacity: 0)])
+      let actual = try #require(ImageRenderer(content: text.textRenderer(renderer)).cgImage)
+      let expected = try #require(ImageRenderer(content: text).cgImage)
+      #expect(
+        NSBitmapImageRep(cgImage: actual).tiffRepresentation
+          == NSBitmapImageRep(cgImage: expected).tiffRepresentation)
+    }
+
+    @Test func onlyOverlappingBlocksFadeAfterFullReveal() throws {
+      // Native blocks paint a red marker. Only the fade canvas draws blue glyphs.
+      struct MarkerRenderer: TextRenderer {
+        func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+          context.fill(Path(CGRect(x: 0, y: 0, width: 6, height: 6)), with: .color(.red))
+        }
+      }
+      let counter = OSAllocatedUnfairLock(initialState: 0)
+      let source = "H\n\nH\n\nH"
+      let parsed = try AttributedStringMarkdownParser.markdown().attributedString(for: source)
+      let length = parsed.characters.count
+      func reply(_ opacity: Double?) -> some View {
+        let fades =
+          opacity.map { [TextRevealFade((length / 2)..<(length / 2 + 1), opacity: $0)] } ?? []
+        return MeasureFragment(measurements: counter) {
+          StructuredText(source, parser: Parsed(value: parsed))
+            .textRenderer(MarkerRenderer())
+        }
+        .textual.revealCharacters(length, fades: fades)
+        .font(.system(size: 24))
+        .foregroundStyle(.blue)
+        .fixedSize()
+        .background(.white)
+      }
+      let host = NSHostingView(rootView: reply(0.25))
+      let window = NSWindow(
+        contentRect: CGRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
+        backing: .buffered, defer: false)
+      window.contentView = host
+      defer { window.contentView = nil }
+      func ink(_ opacity: Double?) throws -> [CGFloat] {
+        host.rootView = reply(opacity)
+        host.layoutSubtreeIfNeeded()
+        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: image)
+        var ink = Array(repeating: CGFloat.zero, count: 3)
+        for y in 0..<image.pixelsHigh {
+          for x in 0..<image.pixelsWide {
+            if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) {
+              ink[y * 3 / image.pixelsHigh] += color.blueComponent - color.redComponent
+            }
+          }
+        }
+        return ink
+      }
+      let start = try ink(0.25)
+      let measurements = counter.withLock { $0 }
+      try #require(measurements > 0)
+      let later = try ink(0.75)
+      let finished = try ink(nil)
+      #expect(start[0] < 0 && start[1] > 0 && start[2] < 0)
+      #expect(later[0] < 0 && later[1] > start[1] && later[2] < 0)
+      #expect(finished.allSatisfy { $0 < 0 })
+      #expect(counter.withLock { $0 } == measurements)
+    }
+
+    @Test func fadesChangeInkWithoutRemeasuring() throws {
+      let counter = OSAllocatedUnfairLock(initialState: 0)
+      // A multi-unit character before a hard break, then two glyphs in the same run.
+      let text = AttributedString("e\u{301}\nHH")
+      func reply(_ count: Int?, _ opacity: Double?) -> some View {
+        let fades =
+          opacity.map {
+            [TextRevealFade(12..<13, opacity: $0), TextRevealFade(13..<14, opacity: 0.25)]
+          } ?? []
+        return MeasureFragment(measurements: counter) {
+          TextFragment(text)
+            .environment(\.textRevealOffset, 10)
+        }
+        .font(.system(size: 24, weight: .bold))
+        .foregroundStyle(.blue)
+        .fixedSize()
+        .textual.revealCharacters(count, fades: fades)
+        .background(.white)
+        .coordinateSpace(.textContainer)
+      }
+      let host = NSHostingView(rootView: reply(13, 0))
+      let window = NSWindow(
+        contentRect: CGRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
+        backing: .buffered, defer: false)
+      window.contentView = host
+      defer { window.contentView = nil }
+      func ink(_ count: Int?, _ opacity: Double?) throws -> [CGFloat] {
+        host.rootView = reply(count, opacity)
+        host.layoutSubtreeIfNeeded()
+        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: image)
+        var ink = Array(repeating: CGFloat.zero, count: 3)
+        for y in 0..<image.pixelsHigh {
+          for x in 0..<image.pixelsWide {
+            let glyph = y < image.pixelsHigh / 2 ? 0 : 1 + x * 2 / image.pixelsWide
+            guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
+              continue
+            }
+            ink[glyph] += color.blueComponent - color.redComponent
+          }
+        }
+        return ink
+      }
+      let start = try ink(13, 0)
+      let measurements = counter.withLock { $0 }
+      try #require(measurements > 0)
+      let partial = try ink(13, 0.25)
+      let full = try ink(14, 0.5)
+      let caughtUp = try ink(nil, 0.75)
+      let normal = try ink(nil, nil)
+      #expect(counter.withLock { $0 } == measurements)
+      #expect(start[0] == normal[0] && start[0] > 0)
+      #expect(start[1] == 0 && partial[1] > 0)
+      #expect(partial[1] < full[1] && full[1] < caughtUp[1] && caughtUp[1] < normal[1])
+      #expect(partial[2] == 0 && full[2] > 0 && full[2] < full[1])
+      #expect(caughtUp[2] == full[2] && full[2] < normal[2])
     }
 
     @Test func partialFramesAndCompletionDrawTheExpectedLines() throws {
