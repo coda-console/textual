@@ -74,6 +74,14 @@ struct CodeTokenizerTests {
     }
 
     @Test
+    func failedScriptEvaluationPreservesTheSource() async {
+      let tokenizer = CodeTokenizer { "throw new Error('Prism startup failed')" }
+      let code = "let title = \"中文 👩🏽‍💻\"\nprint(title)\n"
+      let tokens = await tokenizer.tokenize(code: code, language: "swift")
+      #expect(tokens == [CodeToken(content: code, type: .plain)])
+    }
+
+    @Test
     func cancelledRequestsDoNotStartOrPoisonTheEngine() async {
       let loads = OSAllocatedUnfairLock(initialState: 0)
       let tokenizer = CodeTokenizer {
