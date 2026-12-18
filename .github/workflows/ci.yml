@@ -30,8 +30,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Keep the full simulator suite on Apple silicon. Run the other two jobs
-  # on Intel so a single CI run needs only one arm64 runner.
   test:
     name: Test All Platforms
     runs-on: macos-26
@@ -58,7 +56,8 @@ jobs:
 
   backward-compatibility:
     name: Backward Compatibility (Xcode 16.4)
-    runs-on: macos-15-intel
+    # SwiftUI Canvas can abort in Metal on macos-15-intel (actions/runner-images#15251).
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode 16.4
