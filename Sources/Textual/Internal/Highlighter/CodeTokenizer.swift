@@ -57,9 +57,11 @@ actor CodeTokenizer {
     func tokenize(code: String, language: String) -> [CodeToken]? {
       // A newer request can supersede this one while it waits for the JS actor.
       guard !Task.isCancelled else { return [] }
-      guard let context else { return nil }
-      // A replacement may have arrived during the first script evaluation.
+      // Loading can fail while the first caller is being cancelled. Share the
+      // load result, but report cancellation only to that caller.
+      let context = self.context
       guard !Task.isCancelled else { return [] }
+      guard let context else { return nil }
       guard
         let tokenizeCode = context.objectForKeyedSubscript("tokenizeCode"),
         let result = tokenizeCode.call(withArguments: [code, language]),

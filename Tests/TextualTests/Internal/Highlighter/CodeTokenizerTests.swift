@@ -74,6 +74,27 @@ struct CodeTokenizerTests {
     }
 
     @Test
+    func cancellationDuringAFailedLoadOnlyAffectsTheColdRequest() async {
+      let tokenizer = CodeTokenizer {
+        withUnsafeCurrentTask { $0?.cancel() }
+        return nil
+      }
+
+      let requests = ["let a = 1", "let b = 2"].map { code in
+        Task { await tokenizer.tokenize(code: code, language: "swift") }
+      }
+      for request in requests {
+        let tokens = await request.value
+        if request.isCancelled {
+          #expect(tokens == [])
+        } else {
+          #expect(tokens == nil)
+        }
+      }
+      #expect(requests.filter(\.isCancelled).count == 1)
+    }
+
+    @Test
     func failedScriptEvaluationPreservesTheSource() async {
       let tokenizer = CodeTokenizer { "throw new Error('Prism startup failed')" }
       let code = "let title = \"中文 👩🏽‍💻\"\nprint(title)\n"
