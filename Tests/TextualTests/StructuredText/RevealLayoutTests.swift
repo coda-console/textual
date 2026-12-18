@@ -1,5 +1,6 @@
 #if os(macOS)
   import AppKit
+  import Observation
   import os
   import SwiftUI
   import Testing
@@ -50,6 +51,23 @@
           }
           .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { probe.height = $0 }
           .frame(width: 290, height: 800, alignment: .topLeading)
+      }
+    }
+
+    // Drive the mounted content as the streaming host does. Replacing the hosting
+    // view's root would include its sizing passes in the fragment measurement.
+    @Observable
+    @MainActor
+    fileprivate final class RevealProgress {
+      var count: Int?
+      var fades: [TextRevealFade] = []
+    }
+
+    private struct Reveal: ViewModifier {
+      let progress: RevealProgress
+
+      func body(content: Content) -> some View {
+        content.textual.revealCharacters(progress.count, fades: progress.fades)
       }
     }
 
@@ -111,27 +129,26 @@
       let source = "H\n\nH\n\nH"
       let parsed = try AttributedStringMarkdownParser.markdown().attributedString(for: source)
       let length = parsed.characters.count
-      func reply(_ opacity: Double?) -> some View {
-        let fades =
-          opacity.map { [TextRevealFade((length / 2)..<(length / 2 + 1), opacity: $0)] } ?? []
-        return MeasureFragment(measurements: counter) {
-          StructuredText(source, parser: Parsed(value: parsed))
-            .textRenderer(MarkerRenderer())
-        }
-        .textual.revealCharacters(length, fades: fades)
-        .font(.system(size: 24))
-        .foregroundStyle(.blue)
-        .fixedSize()
-        .background(.white)
+      let progress = RevealProgress()
+      progress.count = length
+      let reply = MeasureFragment(measurements: counter) {
+        StructuredText(source, parser: Parsed(value: parsed))
+          .textRenderer(MarkerRenderer())
       }
-      let host = NSHostingView(rootView: reply(0.25))
+      .modifier(Reveal(progress: progress))
+      .font(.system(size: 24))
+      .foregroundStyle(.blue)
+      .fixedSize()
+      .background(.white)
+      let host = NSHostingView(rootView: reply)
       let window = NSWindow(
         contentRect: CGRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
         backing: .buffered, defer: false)
       window.contentView = host
       defer { window.contentView = nil }
       func ink(_ opacity: Double?) throws -> [CGFloat] {
-        host.rootView = reply(opacity)
+        progress.fades =
+          opacity.map { [TextRevealFade((length / 2)..<(length / 2 + 1), opacity: $0)] } ?? []
         host.layoutSubtreeIfNeeded()
         let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: image)
@@ -156,34 +173,38 @@
       #expect(counter.withLock { $0 } == measurements)
     }
 
-    @Test func fadesChangeInkWithoutRemeasuring() throws {
+    @Test(arguments: [1, 2])
+    func fadesChangeInkWithoutRemeasuring(displayScale: Int) throws {
       let counter = OSAllocatedUnfairLock(initialState: 0)
       // A multi-unit character before a hard break, then two glyphs in the same run.
       let text = AttributedString("e\u{301}\nHH")
-      func reply(_ count: Int?, _ opacity: Double?) -> some View {
-        let fades =
-          opacity.map {
-            [TextRevealFade(12..<13, opacity: $0), TextRevealFade(13..<14, opacity: 0.25)]
-          } ?? []
-        return MeasureFragment(measurements: counter) {
-          TextFragment(text)
-            .environment(\.textRevealOffset, 10)
-        }
-        .font(.system(size: 24, weight: .bold))
-        .foregroundStyle(.blue)
-        .fixedSize()
-        .textual.revealCharacters(count, fades: fades)
-        .background(.white)
-        .coordinateSpace(.textContainer)
+      let progress = RevealProgress()
+      let reply = MeasureFragment(measurements: counter) {
+        TextFragment(text)
+          .environment(\.textRevealOffset, 10)
       }
-      let host = NSHostingView(rootView: reply(13, 0))
+      .font(.system(size: 24, weight: .bold))
+      .foregroundStyle(.blue)
+      .fixedSize()
+      .modifier(Reveal(progress: progress))
+      .background(.white)
+      // Rasterize both Canvas and native Text in the same pass. Otherwise the
+      // bitmap and the display can sample the unchanged first line at different scales.
+      .drawingGroup(opaque: true)
+      .coordinateSpace(.textContainer)
+      .environment(\.displayScale, CGFloat(displayScale))
+      let host = NSHostingView(rootView: reply)
       let window = NSWindow(
         contentRect: CGRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
         backing: .buffered, defer: false)
       window.contentView = host
       defer { window.contentView = nil }
       func ink(_ count: Int?, _ opacity: Double?) throws -> [CGFloat] {
-        host.rootView = reply(count, opacity)
+        progress.count = count
+        progress.fades =
+          opacity.map {
+            [TextRevealFade(12..<13, opacity: $0), TextRevealFade(13..<14, opacity: 0.25)]
+          } ?? []
         host.layoutSubtreeIfNeeded()
         let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: image)
@@ -208,6 +229,7 @@
       let normal = try ink(nil, nil)
       #expect(counter.withLock { $0 } == measurements)
       #expect(start[0] == normal[0] && start[0] > 0)
+      #expect([partial, full, caughtUp].allSatisfy { $0[0] == normal[0] })
       #expect(start[1] == 0 && partial[1] > 0)
       #expect(partial[1] < full[1] && full[1] < caughtUp[1] && caughtUp[1] < normal[1])
       #expect(partial[2] == 0 && full[2] > 0 && full[2] < full[1])
