@@ -37,14 +37,16 @@ struct HighlightedTextFragment: View {
         guard !Task.isCancelled else { return }
         // Release a replaced document even if the new input has no complete line.
         if !reuse, result != nil { result = nil }
-        guard let request, let tokenizer = CodeTokenizer.shared else {
+        guard let request else {
           inFlight.wrappedValue = nil
           return
         }
         inFlight.wrappedValue = request
-        let tokens = await tokenizer.tokenize(code: request.code, language: request.style.language)
+        let tokens = await CodeTokenizer.shared.tokenize(
+          code: request.code, language: request.style.language)
         guard !Task.isCancelled else { return }
         inFlight.wrappedValue = nil
+        guard let tokens else { return }
         result = request.highlight(tokens: tokens, previous: result)
       }
   }

@@ -1,5 +1,6 @@
 #if os(macOS)
   import AppKit
+  import Observation
   import os
   import SwiftUI
   import Testing
@@ -53,6 +54,60 @@
       }
     }
 
+    // Keep the measured fragment mounted. Replacing the root also measures the host.
+    @Observable
+    @MainActor
+    fileprivate final class RevealProgress {
+      struct Frame: Equatable {
+        let count: Int?
+        let fades: [TextRevealFade]
+      }
+
+      var requested: Frame
+      @ObservationIgnored var applied: Frame?
+
+      init(count: Int? = nil) {
+        requested = Frame(count: count, fades: [])
+      }
+
+      func snapshot(
+        in host: NSView, count: Int?, fades: [TextRevealFade]
+      ) async throws -> NSBitmapImageRep {
+        let frame = Frame(count: count, fades: fades)
+        requested = frame
+        host.layoutSubtreeIfNeeded()
+
+        // Observation can reach an offscreen view on a later run loop turn.
+        // Bound the turns so a missing update fails even on a busy test runner.
+        // Check the input SwiftUI applied, then sample the pixels exactly once.
+        for _ in 0..<8 {
+          if applied == frame { break }
+          await withCheckedContinuation { continuation in
+            RunLoop.main.perform { continuation.resume() }
+          }
+          host.needsLayout = true
+          host.layoutSubtreeIfNeeded()
+        }
+        try #require(applied == frame)
+
+        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: image)
+        return image
+      }
+    }
+
+    private struct Reveal: ViewModifier {
+      let progress: RevealProgress
+
+      func body(content: Content) -> some View {
+        let frame = progress.requested
+        content.textual.revealCharacters(frame.count, fades: frame.fades)
+          .onChange(of: frame, initial: true) { progress.applied = frame }
+      }
+    }
+
+    // Apply the changing reveal environment to the child. Giving it to this
+    // layout too can invalidate the probe itself on every frame.
     private struct MeasureFragment: Layout {
       let measurements: OSAllocatedUnfairLock<Int>
 
@@ -100,7 +155,7 @@
           == NSBitmapImageRep(cgImage: expected).tiffRepresentation)
     }
 
-    @Test func onlyOverlappingBlocksFadeAfterFullReveal() throws {
+    @Test func onlyOverlappingBlocksFadeAfterFullReveal() async throws {
       // Native blocks paint a red marker. Only the fade canvas draws blue glyphs.
       struct MarkerRenderer: TextRenderer {
         func draw(layout: Text.Layout, in context: inout GraphicsContext) {
@@ -111,103 +166,100 @@
       let source = "H\n\nH\n\nH"
       let parsed = try AttributedStringMarkdownParser.markdown().attributedString(for: source)
       let length = parsed.characters.count
-      func reply(_ opacity: Double?) -> some View {
-        let fades =
-          opacity.map { [TextRevealFade((length / 2)..<(length / 2 + 1), opacity: $0)] } ?? []
-        return MeasureFragment(measurements: counter) {
-          StructuredText(source, parser: Parsed(value: parsed))
-            .textRenderer(MarkerRenderer())
-        }
-        .textual.revealCharacters(length, fades: fades)
-        .font(.system(size: 24))
-        .foregroundStyle(.blue)
-        .fixedSize()
-        .background(.white)
+      let progress = RevealProgress(count: length)
+      let reply = MeasureFragment(measurements: counter) {
+        StructuredText(source, parser: Parsed(value: parsed))
+          .textRenderer(MarkerRenderer())
+          .modifier(Reveal(progress: progress))
       }
-      let host = NSHostingView(rootView: reply(0.25))
+      .font(.system(size: 24))
+      .foregroundStyle(.blue)
+      .fixedSize()
+      .background(.white)
+      let host = NSHostingView(rootView: reply)
       let window = NSWindow(
         contentRect: CGRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
         backing: .buffered, defer: false)
       window.contentView = host
       defer { window.contentView = nil }
-      func ink(_ opacity: Double?) throws -> [CGFloat] {
-        host.rootView = reply(opacity)
-        host.layoutSubtreeIfNeeded()
-        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: image)
+      func ink(_ opacity: Double?) async throws -> [CGFloat] {
+        let fades =
+          opacity.map { [TextRevealFade((length / 2)..<(length / 2 + 1), opacity: $0)] } ?? []
+        let image = try await progress.snapshot(in: host, count: length, fades: fades)
         var ink = Array(repeating: CGFloat.zero, count: 3)
         for y in 0..<image.pixelsHigh {
           for x in 0..<image.pixelsWide {
-            if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) {
+            if let color = image.colorAt(x: x, y: y) {
               ink[y * 3 / image.pixelsHigh] += color.blueComponent - color.redComponent
             }
           }
         }
         return ink
       }
-      let start = try ink(0.25)
+      let start = try await ink(0.25)
       let measurements = counter.withLock { $0 }
       try #require(measurements > 0)
-      let later = try ink(0.75)
-      let finished = try ink(nil)
+      let later = try await ink(0.75)
+      let finished = try await ink(nil)
       #expect(start[0] < 0 && start[1] > 0 && start[2] < 0)
       #expect(later[0] < 0 && later[1] > start[1] && later[2] < 0)
       #expect(finished.allSatisfy { $0 < 0 })
       #expect(counter.withLock { $0 } == measurements)
     }
 
-    @Test func fadesChangeInkWithoutRemeasuring() throws {
+    @Test(arguments: [1, 2])
+    func fadesChangeInkWithoutRemeasuring(displayScale: Int) async throws {
       let counter = OSAllocatedUnfairLock(initialState: 0)
       // A multi-unit character before a hard break, then two glyphs in the same run.
       let text = AttributedString("e\u{301}\nHH")
-      func reply(_ count: Int?, _ opacity: Double?) -> some View {
-        let fades =
-          opacity.map {
-            [TextRevealFade(12..<13, opacity: $0), TextRevealFade(13..<14, opacity: 0.25)]
-          } ?? []
-        return MeasureFragment(measurements: counter) {
-          TextFragment(text)
-            .environment(\.textRevealOffset, 10)
-        }
-        .font(.system(size: 24, weight: .bold))
-        .foregroundStyle(.blue)
-        .fixedSize()
-        .textual.revealCharacters(count, fades: fades)
-        .background(.white)
-        .coordinateSpace(.textContainer)
+      let progress = RevealProgress()
+      let reply = MeasureFragment(measurements: counter) {
+        TextFragment(text)
+          .environment(\.textRevealOffset, 10)
+          .modifier(Reveal(progress: progress))
       }
-      let host = NSHostingView(rootView: reply(13, 0))
+      .font(.system(size: 24, weight: .bold))
+      .foregroundStyle(.blue)
+      .fixedSize()
+      .background(.white)
+      // Rasterize both Canvas and native Text in the same pass. Otherwise the
+      // bitmap and the display can sample the unchanged first line at different scales.
+      .drawingGroup(opaque: true)
+      .coordinateSpace(.textContainer)
+      .environment(\.displayScale, CGFloat(displayScale))
+      let host = NSHostingView(rootView: reply)
       let window = NSWindow(
         contentRect: CGRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
         backing: .buffered, defer: false)
       window.contentView = host
       defer { window.contentView = nil }
-      func ink(_ count: Int?, _ opacity: Double?) throws -> [CGFloat] {
-        host.rootView = reply(count, opacity)
-        host.layoutSubtreeIfNeeded()
-        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: image)
+      func ink(_ count: Int?, _ opacity: Double?) async throws -> [CGFloat] {
+        let fades =
+          opacity.map {
+            [TextRevealFade(12..<13, opacity: $0), TextRevealFade(13..<14, opacity: 0.25)]
+          } ?? []
+        let image = try await progress.snapshot(in: host, count: count, fades: fades)
         var ink = Array(repeating: CGFloat.zero, count: 3)
         for y in 0..<image.pixelsHigh {
           for x in 0..<image.pixelsWide {
             let glyph = y < image.pixelsHigh / 2 ? 0 : 1 + x * 2 / image.pixelsWide
-            guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
-              continue
-            }
+            // Device RGB conversion can tint a white pixel by one floating-point step.
+            guard let color = image.colorAt(x: x, y: y) else { continue }
             ink[glyph] += color.blueComponent - color.redComponent
           }
         }
         return ink
       }
-      let start = try ink(13, 0)
+      let start = try await ink(13, 0)
       let measurements = counter.withLock { $0 }
       try #require(measurements > 0)
-      let partial = try ink(13, 0.25)
-      let full = try ink(14, 0.5)
-      let caughtUp = try ink(nil, 0.75)
-      let normal = try ink(nil, nil)
+      let partial = try await ink(13, 0.25)
+      let full = try await ink(14, 0.5)
+      let caughtUp = try await ink(nil, 0.75)
+      let normal = try await ink(nil, nil)
       #expect(counter.withLock { $0 } == measurements)
       #expect(start[0] == normal[0] && start[0] > 0)
+      #expect([partial, full, caughtUp].allSatisfy { $0[0] == normal[0] })
       #expect(start[1] == 0 && partial[1] > 0)
       #expect(partial[1] < full[1] && full[1] < caughtUp[1] && caughtUp[1] < normal[1])
       #expect(partial[2] == 0 && full[2] > 0 && full[2] < full[1])
@@ -364,8 +416,8 @@
           content: source[source.startIndex..<source.endIndex], style: style, stream: .live,
           previous: nil
         ).request)
-      let tokenizer = try #require(CodeTokenizer.shared)
-      let tokens = await tokenizer.tokenize(code: request.code, language: style.language)
+      let tokens = try #require(
+        await CodeTokenizer.shared.tokenize(code: request.code, language: style.language))
       let painted = request.highlight(tokens: tokens, previous: nil)
       try #require(painted.text.runs.count > 1)
       let probe = Probe()

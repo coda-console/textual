@@ -10,46 +10,58 @@ import os
 // CodeTokenizer wraps Prism.js via JavaScriptCore for syntax highlighting. The actor
 // ensures thread-safe access to the JavaScript context.
 //
-// The tokenizer gracefully degrades when JavaScriptCore is unavailable, when the
-// Prism bundle is missing, or when tokenization fails. In all cases, it returns
-// a single plain token containing the entire code string.
+// If the engine can't be loaded, leave the attributed source on screen. Once
+// loaded, a failed tokenization returns a plain token for the entire string.
 
 struct CodeToken: Hashable, Sendable {
   let content: String
   let type: StructuredText.HighlighterTheme.TokenType
 }
 
-#if canImport(JavaScriptCore)
-  actor CodeTokenizer {
-    private let context: JSContext
-    private let logger = Logger(category: .codeTokenizer)
+actor CodeTokenizer {
+  static let shared = CodeTokenizer()
 
-    static let shared = CodeTokenizer()
+  #if canImport(JavaScriptCore)
+    private let loadScript: @Sendable () -> String?
+    private lazy var logger = Logger(category: .codeTokenizer)
+    // The view first touches shared on the main actor. Initialize Prism only
+    // inside the tokenizer, once, including when loading the bundle fails.
+    private lazy var context = makeContext()
 
-    init?() {
+    init(loadScript: @escaping @Sendable () -> String? = CodeTokenizer.loadPrism) {
+      self.loadScript = loadScript
+    }
+
+    static func loadPrism() -> String? {
+      guard let url = Bundle.textual?.url(forResource: "prism-bundle", withExtension: "js") else {
+        return nil
+      }
+      return try? String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func makeContext() -> JSContext? {
       guard let context = JSContext() else {
         logger.error("JavascriptCore is not available.")
         return nil
       }
 
-      guard
-        let bundleURL = Bundle.textual?.url(
-          forResource: "prism-bundle",
-          withExtension: "js"
-        ),
-        let script = try? String(contentsOf: bundleURL, encoding: .utf8)
-      else {
+      guard let script = loadScript() else {
         logger.error("Prism JavaScript bundle is missing.")
         return nil
       }
 
       context.evaluateScript(script)
-      self.context = context
+      return context
     }
 
-    func tokenize(code: String, language: String) -> [CodeToken] {
+    func tokenize(code: String, language: String) -> [CodeToken]? {
       // A newer request can supersede this one while it waits for the JS actor.
       guard !Task.isCancelled else { return [] }
+      // Loading can fail while the first caller is being cancelled. Share the
+      // load result, but report cancellation only to that caller.
+      let context = self.context
+      guard !Task.isCancelled else { return [] }
+      guard let context else { return nil }
       guard
         let tokenizeCode = context.objectForKeyedSubscript("tokenizeCode"),
         let result = tokenizeCode.call(withArguments: [code, language]),
@@ -69,23 +81,12 @@ struct CodeToken: Hashable, Sendable {
         return CodeToken(content: content, type: .init(rawValue: type))
       }
     }
-  }
-#else
-  actor CodeTokenizer {
-    private let logger = Logger(category: .codeTokenizer)
-
-    static let shared = CodeTokenizer()
-
-    init?() {
-      logger.error("JavascriptCore is not available in this platform.")
-      return nil
+  #else
+    func tokenize(code: String, language: String) -> [CodeToken]? {
+      nil
     }
-
-    func tokenize(code: String, language: String) -> [CodeToken] {
-      [CodeToken(content: code, type: .plain)]
-    }
-  }
-#endif
+  #endif
+}
 
 extension Logger.Textual.Category {
   fileprivate static let codeTokenizer = Self(rawValue: "codeTokenizer")
