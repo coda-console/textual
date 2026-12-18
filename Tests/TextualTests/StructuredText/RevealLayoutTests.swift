@@ -54,20 +54,55 @@
       }
     }
 
-    // Drive the mounted content as the streaming host does. Replacing the hosting
-    // view's root would include its sizing passes in the fragment measurement.
+    // Keep the measured fragment mounted. Replacing the root also measures the host.
     @Observable
     @MainActor
     fileprivate final class RevealProgress {
-      var count: Int?
-      var fades: [TextRevealFade] = []
+      struct Frame: Equatable {
+        let count: Int?
+        let fades: [TextRevealFade]
+      }
+
+      var requested: Frame
+      @ObservationIgnored var applied: Frame?
+
+      init(count: Int? = nil) {
+        requested = Frame(count: count, fades: [])
+      }
+
+      func snapshot(
+        in host: NSView, count: Int?, fades: [TextRevealFade]
+      ) async throws -> NSBitmapImageRep {
+        let frame = Frame(count: count, fades: fades)
+        requested = frame
+        host.layoutSubtreeIfNeeded()
+
+        // Observation can reach an offscreen view on a later run loop turn.
+        // Bound the turns so a missing update fails even on a busy test runner.
+        // Check the input SwiftUI applied, then sample the pixels exactly once.
+        for _ in 0..<8 {
+          if applied == frame { break }
+          await withCheckedContinuation { continuation in
+            RunLoop.main.perform { continuation.resume() }
+          }
+          host.needsLayout = true
+          host.layoutSubtreeIfNeeded()
+        }
+        try #require(applied == frame)
+
+        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: image)
+        return image
+      }
     }
 
     private struct Reveal: ViewModifier {
       let progress: RevealProgress
 
       func body(content: Content) -> some View {
-        content.textual.revealCharacters(progress.count, fades: progress.fades)
+        let frame = progress.requested
+        content.textual.revealCharacters(frame.count, fades: frame.fades)
+          .onChange(of: frame, initial: true) { progress.applied = frame }
       }
     }
 
@@ -118,7 +153,7 @@
           == NSBitmapImageRep(cgImage: expected).tiffRepresentation)
     }
 
-    @Test func onlyOverlappingBlocksFadeAfterFullReveal() throws {
+    @Test func onlyOverlappingBlocksFadeAfterFullReveal() async throws {
       // Native blocks paint a red marker. Only the fade canvas draws blue glyphs.
       struct MarkerRenderer: TextRenderer {
         func draw(layout: Text.Layout, in context: inout GraphicsContext) {
@@ -129,8 +164,7 @@
       let source = "H\n\nH\n\nH"
       let parsed = try AttributedStringMarkdownParser.markdown().attributedString(for: source)
       let length = parsed.characters.count
-      let progress = RevealProgress()
-      progress.count = length
+      let progress = RevealProgress(count: length)
       let reply = MeasureFragment(measurements: counter) {
         StructuredText(source, parser: Parsed(value: parsed))
           .textRenderer(MarkerRenderer())
@@ -146,12 +180,10 @@
         backing: .buffered, defer: false)
       window.contentView = host
       defer { window.contentView = nil }
-      func ink(_ opacity: Double?) throws -> [CGFloat] {
-        progress.fades =
+      func ink(_ opacity: Double?) async throws -> [CGFloat] {
+        let fades =
           opacity.map { [TextRevealFade((length / 2)..<(length / 2 + 1), opacity: $0)] } ?? []
-        host.layoutSubtreeIfNeeded()
-        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: image)
+        let image = try await progress.snapshot(in: host, count: length, fades: fades)
         var ink = Array(repeating: CGFloat.zero, count: 3)
         for y in 0..<image.pixelsHigh {
           for x in 0..<image.pixelsWide {
@@ -162,11 +194,11 @@
         }
         return ink
       }
-      let start = try ink(0.25)
+      let start = try await ink(0.25)
       let measurements = counter.withLock { $0 }
       try #require(measurements > 0)
-      let later = try ink(0.75)
-      let finished = try ink(nil)
+      let later = try await ink(0.75)
+      let finished = try await ink(nil)
       #expect(start[0] < 0 && start[1] > 0 && start[2] < 0)
       #expect(later[0] < 0 && later[1] > start[1] && later[2] < 0)
       #expect(finished.allSatisfy { $0 < 0 })
@@ -174,7 +206,7 @@
     }
 
     @Test(arguments: [1, 2])
-    func fadesChangeInkWithoutRemeasuring(displayScale: Int) throws {
+    func fadesChangeInkWithoutRemeasuring(displayScale: Int) async throws {
       let counter = OSAllocatedUnfairLock(initialState: 0)
       // A multi-unit character before a hard break, then two glyphs in the same run.
       let text = AttributedString("e\u{301}\nHH")
@@ -199,15 +231,12 @@
         backing: .buffered, defer: false)
       window.contentView = host
       defer { window.contentView = nil }
-      func ink(_ count: Int?, _ opacity: Double?) throws -> [CGFloat] {
-        progress.count = count
-        progress.fades =
+      func ink(_ count: Int?, _ opacity: Double?) async throws -> [CGFloat] {
+        let fades =
           opacity.map {
             [TextRevealFade(12..<13, opacity: $0), TextRevealFade(13..<14, opacity: 0.25)]
           } ?? []
-        host.layoutSubtreeIfNeeded()
-        let image = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: image)
+        let image = try await progress.snapshot(in: host, count: count, fades: fades)
         var ink = Array(repeating: CGFloat.zero, count: 3)
         for y in 0..<image.pixelsHigh {
           for x in 0..<image.pixelsWide {
@@ -220,13 +249,13 @@
         }
         return ink
       }
-      let start = try ink(13, 0)
+      let start = try await ink(13, 0)
       let measurements = counter.withLock { $0 }
       try #require(measurements > 0)
-      let partial = try ink(13, 0.25)
-      let full = try ink(14, 0.5)
-      let caughtUp = try ink(nil, 0.75)
-      let normal = try ink(nil, nil)
+      let partial = try await ink(13, 0.25)
+      let full = try await ink(14, 0.5)
+      let caughtUp = try await ink(nil, 0.75)
+      let normal = try await ink(nil, nil)
       #expect(counter.withLock { $0 } == measurements)
       #expect(start[0] == normal[0] && start[0] > 0)
       #expect([partial, full, caughtUp].allSatisfy { $0[0] == normal[0] })
