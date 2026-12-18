@@ -106,6 +106,8 @@
       }
     }
 
+    // Apply the changing reveal environment to the child. Giving it to this
+    // layout too can invalidate the probe itself on every frame.
     private struct MeasureFragment: Layout {
       let measurements: OSAllocatedUnfairLock<Int>
 
@@ -168,8 +170,8 @@
       let reply = MeasureFragment(measurements: counter) {
         StructuredText(source, parser: Parsed(value: parsed))
           .textRenderer(MarkerRenderer())
+          .modifier(Reveal(progress: progress))
       }
-      .modifier(Reveal(progress: progress))
       .font(.system(size: 24))
       .foregroundStyle(.blue)
       .fixedSize()
@@ -187,7 +189,7 @@
         var ink = Array(repeating: CGFloat.zero, count: 3)
         for y in 0..<image.pixelsHigh {
           for x in 0..<image.pixelsWide {
-            if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) {
+            if let color = image.colorAt(x: x, y: y) {
               ink[y * 3 / image.pixelsHigh] += color.blueComponent - color.redComponent
             }
           }
@@ -214,11 +216,11 @@
       let reply = MeasureFragment(measurements: counter) {
         TextFragment(text)
           .environment(\.textRevealOffset, 10)
+          .modifier(Reveal(progress: progress))
       }
       .font(.system(size: 24, weight: .bold))
       .foregroundStyle(.blue)
       .fixedSize()
-      .modifier(Reveal(progress: progress))
       .background(.white)
       // Rasterize both Canvas and native Text in the same pass. Otherwise the
       // bitmap and the display can sample the unchanged first line at different scales.
@@ -241,9 +243,8 @@
         for y in 0..<image.pixelsHigh {
           for x in 0..<image.pixelsWide {
             let glyph = y < image.pixelsHigh / 2 ? 0 : 1 + x * 2 / image.pixelsWide
-            guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else {
-              continue
-            }
+            // Device RGB conversion can tint a white pixel by one floating-point step.
+            guard let color = image.colorAt(x: x, y: y) else { continue }
             ink[glyph] += color.blueComponent - color.redComponent
           }
         }
