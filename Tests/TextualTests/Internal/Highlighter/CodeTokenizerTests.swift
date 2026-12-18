@@ -41,6 +41,25 @@ struct CodeTokenizerTests {
     }
 
     @Test
+    func cancellingTheColdRequestLeavesAConcurrentBlockIntact() async throws {
+      let code = String(repeating: "let alpha = 1\nlet beta = alpha + 2\n", count: 25)
+      let tokenizer = CodeTokenizer {
+        // Cancel whichever caller began the cold load. The other one needs
+        // the same engine, even if it first reaches the actor after setup.
+        withUnsafeCurrentTask { $0?.cancel() }
+        return CodeTokenizer.loadPrism()
+      }
+
+      async let first = tokenizer.tokenize(code: code, language: "swift")
+      async let second = tokenizer.tokenize(code: code, language: "swift")
+      let results = await [first, second]
+      #expect(results.filter { $0 == [] }.count == 1)
+      let tokens = try #require(results.compactMap { $0 }.first { !$0.isEmpty })
+      #expect(tokens.map(\.content).joined() == code)
+      #expect(tokens.filter { $0.type == .keyword && $0.content == "let" }.count == 50)
+    }
+
+    @Test
     func missingScriptDoesNotRetryOnEveryLine() async {
       let loads = OSAllocatedUnfairLock(initialState: 0)
       let tokenizer = CodeTokenizer {
