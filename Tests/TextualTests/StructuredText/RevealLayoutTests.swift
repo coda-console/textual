@@ -364,8 +364,8 @@
           content: source[source.startIndex..<source.endIndex], style: style, stream: .live,
           previous: nil
         ).request)
-      let tokenizer = try #require(CodeTokenizer.shared)
-      let tokens = await tokenizer.tokenize(code: request.code, language: style.language)
+      let tokens = try #require(
+        await CodeTokenizer.shared.tokenize(code: request.code, language: style.language))
       let painted = request.highlight(tokens: tokens, previous: nil)
       try #require(painted.text.runs.count > 1)
       let probe = Probe()

@@ -18,6 +18,18 @@ struct StreamingHighlightTests {
       stream: stream, previous: previous, inFlight: inFlight)
   }
 
+  @Test func unmarkedCodeNeverRequestsHighlighting() {
+    var source = AttributedString("let answer = 42\n")
+    source.font = .body.monospaced()
+    for phase in [MarkdownStream.live, .finished] {
+      let frame = CodeHighlight.Update(
+        content: source[source.startIndex..<source.endIndex], style: nil, stream: phase,
+        previous: nil)
+      #expect(frame.request == nil)
+      #expect(frame.display == source)
+    }
+  }
+
   @Test func liveInputDoesNotDropOrRepaintFinishedTokens() throws {
     let line = "let a = 1\n"
     let first = try #require(update(line, nil).request)
@@ -125,7 +137,7 @@ struct StreamingHighlightTests {
   @Test(arguments: [1, 17])
   @available(watchOS, unavailable)
   func streamedPrismOutputFinishesLikeOneShot(maxChunk: Int) async throws {
-    let tokenizer = try #require(CodeTokenizer.shared)
+    let tokenizer = CodeTokenizer.shared
     let body = "let x = \"\\\"中 e\\u{301} 👋\"\n/* open\n multi-line */\nprint(x)\n"
     var input = String(repeating: body, count: 16)[...]
     var seed: UInt64 = 42
@@ -152,7 +164,8 @@ struct StreamingHighlightTests {
       guard let request = frame.request else { continue }
       requests += 1
       bytes += request.code.utf8.count
-      let tokens = await tokenizer.tokenize(code: request.code, language: request.style.language)
+      let tokens = try #require(
+        await tokenizer.tokenize(code: request.code, language: request.style.language))
       previous = request.highlight(tokens: tokens, previous: previous)
       #expect(update(code, previous).request == nil)
     }
@@ -164,7 +177,7 @@ struct StreamingHighlightTests {
     #expect(bytes > 0)
     #expect(bytes <= 10 * code.utf8.count)
     let finish = try #require(update(code, previous, stream: .finished).request)
-    let tokens = await tokenizer.tokenize(code: code, language: "swift")
+    let tokens = try #require(await tokenizer.tokenize(code: code, language: "swift"))
     let final = finish.highlight(tokens: tokens, previous: previous)
     let once = try #require(update(code, nil, stream: .finished).request)
     #expect(final.text == once.highlight(tokens: tokens, previous: nil).text)
